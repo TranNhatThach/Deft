@@ -1,0 +1,672 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>DEFT — 3D Living UI Showcase</title>
+  <style>
+    :root {
+      --stage-bg: #0A0A0B;
+      --grid-line: rgba(161, 161, 170, 0.08);
+      --panel-bg: #0C0C0D;
+      --panel-surface: #161618;
+      --panel-subtle: #1F1F22;
+      --panel-border: rgba(255, 255, 255, 0.11);
+      --panel-glow: rgba(244, 244, 245, 0.22);
+      --fg: #F4F4F5;
+      --muted: #A1A1AA;
+      --hud-bg: rgba(12, 12, 13, 0.82);
+      --primary: #F4F4F5;
+      --primary-solid: #3F3F46;
+      --ok: #22C55E;
+      --warn50: #CA8A04;
+      --warn70: #C2410C;
+      --warn80: #B91C1C;
+      --danger: #991B1B;
+      --wire: rgba(244, 244, 245, 0.22);
+      --shadow-card: 0 34px 68px rgba(0, 0, 0, 0.68), 0 10px 22px rgba(0, 0, 0, 0.45);
+    }
+    html.light {
+      --stage-bg: #F4F4F5;
+      --grid-line: rgba(24, 24, 27, 0.06);
+      --panel-bg: #FAFAFA;
+      --panel-surface: #FFFFFF;
+      --panel-subtle: #F4F4F5;
+      --panel-border: rgba(15, 23, 42, 0.11);
+      --panel-glow: rgba(24, 24, 27, 0.16);
+      --fg: #18181B;
+      --muted: #71717A;
+      --hud-bg: rgba(255, 255, 255, 0.85);
+      --primary: #18181B;
+      --primary-solid: #3F3F46;
+      --wire: rgba(24, 24, 27, 0.24);
+      --shadow-card: 0 28px 54px rgba(15, 23, 42, 0.16), 0 8px 18px rgba(15, 23, 42, 0.08);
+    }
+    * { box-sizing: border-box; }
+    html, body {
+      margin: 0; padding: 0; width: 100%; height: 100%; overflow: hidden;
+      background: var(--stage-bg); color: var(--fg);
+      font-family: Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Arial, sans-serif;
+      user-select: none; -webkit-user-select: none;
+    }
+    .tabular { font-variant-numeric: tabular-nums; }
+
+    /* Studio Stage */
+    .viewport {
+      position: fixed; inset: 0; overflow: hidden; cursor: grab;
+      perspective: 1450px; perspective-origin: 50% 47%;
+      background:
+        radial-gradient(circle at 50% 46%, rgba(244, 244, 245, 0.06), transparent 46%),
+        radial-gradient(circle at 18% 82%, rgba(21, 128, 61, 0.06), transparent 42%),
+        radial-gradient(circle at 82% 20%, rgba(185, 28, 28, 0.04), transparent 36%),
+        var(--stage-bg);
+    }
+    .viewport.dragging { cursor: grabbing; }
+
+    .camera {
+      position: absolute; left: 50%; top: 50%; width: 0; height: 0;
+      transform-style: preserve-3d;
+      transition: transform 1.05s cubic-bezier(0.22, 1, 0.36, 1);
+      will-change: transform;
+    }
+    .camera.instant { transition: none; }
+
+    /* Architectural Floor Grid + Expanding Water Ripple Waves */
+    .floor {
+      position: absolute; width: 2900px; height: 2300px; left: -1450px; top: -1150px;
+      transform: translateZ(-40px);
+      background-image:
+        linear-gradient(var(--grid-line) 1px, transparent 1px),
+        linear-gradient(90deg, var(--grid-line) 1px, transparent 1px);
+      background-size: 64px 64px;
+      border-radius: 50%;
+      -webkit-mask-image: radial-gradient(ellipse at center, black 38%, transparent 74%);
+      mask-image: radial-gradient(ellipse at center, black 38%, transparent 74%);
+      pointer-events: none;
+    }
+
+    .ripple-ring {
+      position: absolute; left: 0; top: 0; border-radius: 50%;
+      border: 1.5px solid rgba(244, 244, 245, 0.22);
+      transform: translate(-50%, -50%) translateZ(-30px) scale(0.25);
+      opacity: 0; pointer-events: none;
+      animation: rippleOut 5.8s ease-out infinite;
+    }
+    .ripple-ring.r2 { animation-delay: 1.9s; border-color: rgba(34, 197, 94, 0.18); }
+    .ripple-ring.r3 { animation-delay: 3.8s; border-color: rgba(161, 161, 170, 0.22); }
+    @keyframes rippleOut {
+      0%   { width: 420px; height: 420px; opacity: 0.72; transform: translate(-50%, -50%) translateZ(-30px) scale(0.5); }
+      100% { width: 1450px; height: 1450px; opacity: 0; transform: translate(-50%, -50%) translateZ(-30px) scale(1.08); }
+    }
+
+    /* Animated Connector Waves */
+    .wires {
+      position: absolute; width: 1640px; height: 1180px; left: -820px; top: -590px;
+      transform: translateZ(-14px); pointer-events: none;
+    }
+    .wires path {
+      fill: none; stroke: var(--wire); stroke-width: 2; stroke-dasharray: 8 10;
+      animation: dashFlow 18s linear infinite;
+    }
+    .wires path.active {
+      stroke: var(--primary-solid); stroke-width: 3;
+      filter: drop-shadow(0 0 9px rgba(244, 244, 245, 0.32));
+    }
+    @keyframes dashFlow { to { stroke-dashoffset: -360; } }
+
+    /* Spatial Slot Wrapper (fixed coordinate) + Inner Floating Slab (wave bobbing!) */
+    .slot {
+      position: absolute; transform-style: preserve-3d;
+    }
+    .slot-main   { left: -165px; top: -300px; transform: translate3d(0px, -10px, 54px); }
+    .slot-auth   { left: -135px; top: -210px; transform: translate3d(-470px, -225px, 16px); }
+    .slot-alerts { left: -140px; top: -215px; transform: translate3d(475px, -230px, 22px); }
+    .slot-txn    { left: -135px; top: -205px; transform: translate3d(-485px, 200px, 18px); }
+    .slot-weekly { left: -210px; top: -165px; transform: translate3d(520px, 185px, 24px); }
+    .slot-budget { left: -140px; top: -165px; transform: translate3d(-255px, 430px, 12px); }
+    .slot-goals  { left: -140px; top: -165px; transform: translate3d(260px, 435px, 14px); }
+
+    .node {
+      position: relative; transform-style: preserve-3d; cursor: pointer;
+      display: flex; flex-direction: column; overflow: hidden;
+      background: var(--panel-bg);
+      border: 1.5px solid var(--panel-border);
+      box-shadow: var(--shadow-card);
+      transition: box-shadow 0.35s ease, border-color 0.35s ease, opacity 0.35s ease;
+      animation: floatWave 6.2s ease-in-out infinite;
+    }
+    /* Staggered wave phase so screens undulate up & down like a living ocean wave */
+    .slot-main .node   { width: 330px; height: 600px; border-radius: 34px; animation-duration: 5.8s; animation-delay: 0s; }
+    .slot-auth .node   { width: 270px; height: 420px; border-radius: 26px; animation-duration: 6.4s; animation-delay: -1.1s; }
+    .slot-alerts .node { width: 280px; height: 430px; border-radius: 26px; animation-duration: 6.1s; animation-delay: -2.2s; }
+    .slot-txn .node    { width: 270px; height: 410px; border-radius: 26px; animation-duration: 6.6s; animation-delay: -3.0s; }
+    .slot-weekly .node { width: 420px; height: 330px; border-radius: 16px; animation-duration: 6.0s; animation-delay: -1.8s; }
+    .slot-budget .node { width: 280px; height: 330px; border-radius: 24px; animation-duration: 6.5s; animation-delay: -2.6s; }
+    .slot-goals .node  { width: 280px; height: 330px; border-radius: 24px; animation-duration: 6.3s; animation-delay: -0.7s; }
+
+    @keyframes floatWave {
+      0%, 100% { transform: translateZ(0px) rotateX(0deg); }
+      50%      { transform: translateZ(26px) rotateX(1.2deg); }
+    }
+    /* Pause wave motion only when a user is zoomed in reading a specific screen */
+    .node.focused {
+      animation-play-state: paused;
+      transform: translateZ(18px);
+      border-color: var(--primary-solid);
+      box-shadow: 0 42px 90px rgba(0, 0, 0, 0.78), 0 0 0 3px var(--panel-glow), 0 0 44px rgba(244, 244, 245, 0.10);
+    }
+    .node.dimmed { opacity: 0.42; }
+    .node:hover { border-color: var(--primary-solid); }
+
+    /* Extruded 3D thickness edge under every device/window */
+    .node::before {
+      content: ''; position: absolute; inset: 0; border-radius: inherit;
+      background: linear-gradient(155deg, rgba(244, 244, 245, 0.14), rgba(0, 0, 0, 0.55));
+      transform: translateZ(-12px); border: 1px solid rgba(255, 255, 255, 0.08);
+      pointer-events: none;
+    }
+
+    /* Authentic Phone & Web Chrome */
+    .status-strip {
+      display: flex; align-items: center; justify-content: space-between;
+      padding: 8px 18px 4px; font-size: 10.5px; font-weight: 700; color: var(--fg);
+      background: var(--panel-surface); flex-shrink: 0;
+    }
+    .island { width: 64px; height: 14px; border-radius: 999px; background: #000; opacity: 0.6; }
+    .app-hdr {
+      display: flex; align-items: center; justify-content: space-between;
+      padding: 7px 14px 9px; background: var(--panel-surface);
+      border-bottom: 1px solid var(--panel-border); font-size: 12.5px; font-weight: 700;
+    }
+    .scr-body { flex: 1; padding: 12px; display: flex; flex-direction: column; gap: 9px; overflow: hidden; }
+    .tab-bar {
+      display: grid; grid-template-columns: repeat(5, 1fr); padding: 7px 4px 10px;
+      background: var(--panel-surface); border-top: 1px solid var(--panel-border);
+      text-align: center; font-size: 9px; color: var(--muted); flex-shrink: 0;
+    }
+    .tab-item { display: flex; flex-direction: column; align-items: center; gap: 2px; position: relative; }
+    .tab-item.on { color: var(--primary-solid); font-weight: 700; }
+    .tab-dot-badge {
+      position: absolute; top: -3px; right: 10px; min-width: 13px; height: 13px;
+      border-radius: 999px; background: var(--danger); color: #fff; font-size: 8.5px;
+      font-weight: 700; display: flex; align-items: center; justify-content: center;
+    }
+    .fab {
+      position: absolute; right: 14px; bottom: 56px; width: 38px; height: 38px;
+      border-radius: 50%; background: var(--primary-solid); color: #fff;
+      display: flex; align-items: center; justify-content: center;
+      box-shadow: 0 8px 20px rgba(0, 0, 0, 0.38);
+    }
+
+    /* Real Web Browser Chrome (Plane Navigation 2.0) */
+    .browser-bar {
+      display: flex; align-items: center; gap: 8px; padding: 8px 12px;
+      background: var(--panel-subtle); border-bottom: 1px solid var(--panel-border);
+      font-size: 10.5px; color: var(--muted);
+    }
+    .win-dots { display: flex; gap: 5px; }
+    .win-dots i { width: 8px; height: 8px; border-radius: 50%; background: var(--muted); opacity: 0.4; display: block; }
+    .url-pill { flex: 1; background: var(--panel-surface); border: 1px solid var(--panel-border); border-radius: 5px; padding: 2px 8px; font-family: ui-monospace, monospace; font-size: 10px; color: var(--muted); }
+    .plane-shell { display: grid; grid-template-columns: 112px 1fr; flex: 1; min-height: 0; }
+    .plane-side { border-right: 1px solid var(--panel-border); background: var(--panel-surface); padding: 10px 8px; font-size: 10.5px; display: flex; flex-direction: column; gap: 3px; }
+    .plane-nav { padding: 5px 7px; border-radius: 6px; color: var(--muted); }
+    .plane-nav.on { background: var(--panel-subtle); color: var(--fg); font-weight: 600; }
+
+    /* Shared UI primitives inside mock screens */
+    .card { background: var(--panel-surface); border: 1px solid var(--panel-border); border-radius: 13px; padding: 11px; }
+    .row { display: flex; align-items: center; justify-content: space-between; gap: 6px; }
+    .bar { height: 7px; border-radius: 999px; background: var(--panel-subtle); overflow: hidden; }
+    .bar > i { display: block; height: 100%; border-radius: 999px; }
+    .ico-sq { width: 26px; height: 26px; border-radius: 8px; display: flex; align-items: center; justify-content: center; flex-shrink: 0; }
+    .field { padding: 8px 10px; border-radius: 9px; background: var(--panel-surface); border: 1px solid var(--panel-border); font-size: 11px; display: flex; align-items: center; gap: 7px; color: var(--muted); }
+    .btn-full { padding: 9px; border-radius: 10px; background: var(--primary-solid); color: #fff; font-size: 11.5px; font-weight: 700; text-align: center; }
+    .pill { font-size: 9.5px; font-weight: 700; padding: 2px 7px; border-radius: 999px; white-space: nowrap; }
+    .seg-row { display: grid; grid-template-columns: 1fr 1fr; gap: 5px; background: var(--panel-subtle); padding: 3px; border-radius: 10px; }
+    .seg-opt { padding: 6px; border-radius: 7px; text-align: center; font-size: 11px; font-weight: 700; }
+    .chip-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+    .cat-chip { padding: 6px 8px; border-radius: 9px; border: 1px solid var(--panel-border); background: var(--panel-surface); font-size: 10.5px; display: flex; align-items: center; gap: 5px; }
+    .cat-chip.on { border-color: var(--primary-solid); background: rgba(244,244,245,0.12); color: var(--primary); font-weight: 600; }
+    .stack-chart { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; align-items: end; height: 132px; }
+    .stack-col { display: flex; flex-direction: column; align-items: center; gap: 5px; height: 100%; justify-content: flex-end; }
+    .stack-track { width: 100%; max-width: 38px; height: 96px; border-radius: 6px 6px 0 0; background: var(--panel-subtle); overflow: hidden; display: flex; align-items: flex-end; }
+    .stack-fill { width: 100%; display: flex; flex-direction: column-reverse; }
+    .sw { width: 32px; height: 18px; border-radius: 999px; background: var(--ok); position: relative; flex-shrink: 0; }
+    .sw::after { content: ''; position: absolute; right: 2px; top: 2px; width: 14px; height: 14px; border-radius: 50%; background: #fff; }
+    .sw.off { background: var(--panel-subtle); }
+    .sw.off::after { left: 2px; right: auto; }
+    .hero-label {
+      position: absolute; left: 50%; top: -40px; transform: translateX(-50%) translateZ(24px);
+      white-space: nowrap; font-size: 10.5px; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase;
+      padding: 4px 12px; border-radius: 999px; background: var(--primary-solid); color: #fff;
+      box-shadow: 0 8px 26px rgba(0, 0, 0, 0.45); pointer-events: none;
+    }
+
+    /* HUD */
+    .hud-top { position: fixed; top: 14px; left: 16px; right: 16px; z-index: 40; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; pointer-events: none; }
+    .hud-top > * { pointer-events: auto; }
+    .glass {
+      background: var(--hud-bg); backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px);
+      border: 1px solid var(--panel-border); border-radius: 12px; padding: 7px 12px;
+      display: inline-flex; align-items: center; gap: 9px; box-shadow: 0 12px 30px rgba(0,0,0,0.28);
+    }
+    .logo-box { width: 28px; height: 28px; border-radius: 8px; background: var(--primary-solid); color: #fff; display: flex; align-items: center; justify-content: center; }
+    .btn {
+      height: 31px; padding: 0 11px; border-radius: 8px; border: 1px solid var(--panel-border);
+      background: var(--panel-surface); color: var(--fg); font-size: 12px; font-weight: 500;
+      cursor: pointer; display: inline-flex; align-items: center; gap: 5px; text-decoration: none;
+    }
+    .btn:hover { border-color: var(--primary-solid); background: var(--panel-subtle); }
+    .btn.primary { background: var(--primary-solid); border-color: var(--primary-solid); color: #fff; font-weight: 600; }
+
+    .hud-bottom {
+      position: fixed; bottom: 16px; left: 50%; transform: translateX(-50%); z-index: 40;
+      width: min(800px, calc(100% - 24px));
+      background: var(--hud-bg); backdrop-filter: blur(16px); -webkit-backdrop-filter: blur(16px);
+      border: 1px solid var(--panel-border); border-radius: 14px; padding: 11px 14px;
+      box-shadow: 0 18px 45px rgba(0,0,0,0.38); display: flex; flex-direction: column; gap: 9px;
+    }
+    .chips { display: flex; gap: 5px; overflow-x: auto; }
+    .chip { font-size: 11px; padding: 4px 10px; border-radius: 999px; border: 1px solid var(--panel-border); background: var(--panel-surface); color: var(--muted); cursor: pointer; white-space: nowrap; }
+    .chip.on { background: var(--primary-solid); border-color: var(--primary-solid); color: #fff; font-weight: 600; }
+    @media (max-width: 680px) { .hide-sm { display: none; } }
+  </style>
+</head>
+<body>
+  <header class="hud-top">
+    <div class="glass">
+      <div class="logo-box" aria-hidden="true">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="3"></rect><path d="M7 14l3-3 3 2 4-5"></path></svg>
+      </div>
+      <div>
+        <div style="font-size:13px;font-weight:700;display:flex;align-items:center;gap:6px;">
+          DEFT 3D Living UI <span class="pill" style="background:var(--panel-subtle);color:var(--muted);border:1px solid var(--panel-border);">Demo minh họa</span>
+        </div>
+        <div class="hide-sm" style="font-size:11px;color:var(--muted);">7 giao diện thật · Sóng nổi 3D · Kéo xoay, cuộn zoom, bấm từng màn để bay tới</div>
+      </div>
+    </div>
+    <div class="glass">
+      <button class="btn" id="angleBtn" type="button">Nhìn thẳng từ trên</button>
+      <button class="btn" id="themeBtn" type="button">Nền sáng</button>
+      <button class="btn primary" id="tourBtn" type="button">Bắt đầu Flythrough</button>
+      <a class="btn hide-sm" href="http://localhost:8081" target="_blank" rel="noopener">Mở App (:8081)</a>
+    </div>
+  </header>
+
+  <div class="viewport" id="viewport">
+    <div class="camera" id="camera">
+      <div class="floor"></div>
+      <div class="ripple-ring"></div>
+      <div class="ripple-ring r2"></div>
+      <div class="ripple-ring r3"></div>
+
+      <svg class="wires" viewBox="-820 -590 1640 1180" aria-hidden="true">
+        <path id="wire-auth"   d="M 0 0 C -190 -70, -280 -180, -470 -225" />
+        <path id="wire-alerts" d="M 0 0 C 190 -70, 280 -180, 475 -230" />
+        <path id="wire-txn"    d="M 0 40 C -210 90, -300 175, -485 200" />
+        <path id="wire-weekly" d="M 0 40 C 210 85, 310 155, 520 185" />
+        <path id="wire-budget" d="M -20 180 C -95 290, -180 370, -255 430" />
+        <path id="wire-goals"  d="M 20 180 C 95 290, 180 370, 260 435" />
+      </svg>
+
+      <!-- 1. CENTER HERO: REAL mobile-deft DashboardScreen -->
+      <div class="slot slot-main">
+        <div class="hero-label">Màn hình chính · Dashboard</div>
+        <article class="node" data-node="main" tabindex="0">
+          <div class="status-strip"><span>9:41</span><div class="island"></div><span>5G · 92%</span></div>
+          <div class="app-hdr">
+            <span style="display:flex;align-items:center;gap:6px;">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="var(--primary-solid)" stroke-width="2"><rect x="3" y="4" width="18" height="16" rx="3"></rect><path d="M7 14l3-3 3 2 4-5"></path></svg>
+              Deft Finance
+            </span>
+            <span class="pill" style="background:rgba(244,244,245,0.12);color:var(--primary);">T12/2026</span>
+          </div>
+          <div class="scr-body">
+            <div class="card">
+              <div class="row" style="font-size:10.5px;color:var(--muted);"><span>Tổng ngân sách kỳ</span><strong class="tabular" style="color:var(--warn50);">62%</strong></div>
+              <div class="tabular" style="font-size:23px;font-weight:800;margin:5px 0 9px;">10.000.000 <span style="font-size:12px;font-weight:500;color:var(--muted);">VNĐ</span></div>
+              <div class="bar"><i style="width:62%;background:var(--warn50);"></i></div>
+              <div class="row tabular" style="font-size:10.5px;margin-top:9px;">
+                <div><div style="color:var(--muted);font-size:9.5px;">Đã chi</div><strong>6.200.000 đ</strong></div>
+                <div style="text-align:right;"><div style="color:var(--muted);font-size:9.5px;">Còn lại</div><strong style="color:var(--ok);">3.800.000 đ</strong></div>
+              </div>
+            </div>
+
+            <div class="card" style="padding:9px 11px;display:flex;justify-content:space-between;font-size:10.5px;">
+              <span style="color:var(--muted);">Thu nhập: <strong class="tabular" style="color:var(--ok);">+12.500.000 đ</strong></span>
+              <span style="color:var(--muted);">Dự báo: <strong class="tabular" style="color:var(--fg);">11 ngày</strong></span>
+            </div>
+
+            <div class="row" style="font-size:11px;font-weight:700;padding:2px 2px 0;"><span>Chi tiết danh mục</span><span style="font-size:10px;color:var(--primary);font-weight:500;">Xem tất cả</span></div>
+
+            <div class="card" style="padding:10px;">
+              <div class="row">
+                <span style="display:flex;align-items:center;gap:8px;">
+                  <span class="ico-sq" style="background:rgba(255,159,64,0.16);color:var(--warn70);"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 2v7c0 1.1.9 2 2 2h4a2 2 0 0 0 2-2V2M7 2v20M21 15V2a5 5 0 0 0-5 5v6c0 1.1.9 2 2 2h3Zm0 0v7"/></svg></span>
+                  <strong style="font-size:11.5px;">Ăn uống</strong>
+                </span>
+                <span class="pill tabular" style="background:rgba(255,159,64,0.18);color:var(--warn70);">74%</span>
+              </div>
+              <div class="bar" style="margin:7px 0 5px;"><i style="width:74%;background:var(--warn70);"></i></div>
+              <div class="row tabular" style="font-size:9.5px;color:var(--muted);"><span>Đã chi 2.590.000 đ</span><span>NS 3.500.000 đ</span></div>
+            </div>
+
+            <div class="card" style="padding:10px;">
+              <div class="row">
+                <span style="display:flex;align-items:center;gap:8px;">
+                  <span class="ico-sq" style="background:rgba(185,28,28,0.16);color:var(--warn80);"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M6 2 3 6v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6l-3-4ZM3 6h18M16 10a4 4 0 0 1-8 0"/></svg></span>
+                  <strong style="font-size:11.5px;">Mua sắm</strong>
+                </span>
+                <span class="pill tabular" style="background:rgba(185,28,28,0.18);color:var(--warn80);">82%</span>
+              </div>
+              <div class="bar" style="margin:7px 0 5px;"><i style="width:82%;background:var(--warn80);"></i></div>
+              <div class="row tabular" style="font-size:9.5px;color:var(--muted);"><span>Đã chi 2.050.000 đ</span><span>NS 2.500.000 đ</span></div>
+            </div>
+
+            <div class="card" style="padding:10px;">
+              <div class="row">
+                <span style="display:flex;align-items:center;gap:8px;">
+                  <span class="ico-sq" style="background:rgba(21,128,61,0.16);color:var(--ok);"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M19 17h2v-3l-2-5H5L3 14v3h2"/><circle cx="7" cy="17" r="2"/><circle cx="17" cy="17" r="2"/></svg></span>
+                  <strong style="font-size:11.5px;">Di chuyển</strong>
+                </span>
+                <span class="pill tabular" style="background:rgba(21,128,61,0.18);color:var(--ok);">42%</span>
+              </div>
+              <div class="bar" style="margin:7px 0 5px;"><i style="width:42%;background:var(--ok);"></i></div>
+              <div class="row tabular" style="font-size:9.5px;color:var(--muted);"><span>Đã chi 630.000 đ</span><span>NS 1.500.000 đ</span></div>
+            </div>
+          </div>
+
+          <div class="fab" aria-hidden="true"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><line x1="12" y1="5" x2="12" y2="19"></line><line x1="5" y1="12" x2="19" y2="12"></line></svg></div>
+
+          <nav class="tab-bar">
+            <div class="tab-item on"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 10l9-7 9 7v10a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg>Trang chủ</div>
+            <div class="tab-item"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M16 3h5v5M4 20 21 3M21 16v5h-5M15 15l6 6"/></svg>Giao dịch</div>
+            <div class="tab-item"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="4"/></svg>Ngân sách</div>
+            <div class="tab-item"><span class="tab-dot-badge">3</span><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/></svg>Thông báo</div>
+            <div class="tab-item"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3"/></svg>Cài đặt</div>
+          </nav>
+        </article>
+      </div>
+
+      <!-- 2. TOP-LEFT: REAL RegisterScreen -->
+      <div class="slot slot-auth">
+        <article class="node" data-node="auth" tabindex="0">
+          <div class="status-strip"><span>9:41</span><div class="island" style="width:48px;height:12px;"></div><span>92%</span></div>
+          <div class="scr-body" style="padding:14px;">
+            <div style="width:26px;height:26px;border-radius:50%;background:var(--panel-surface);border:1px solid var(--panel-border);display:flex;align-items:center;justify-content:center;">
+              <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M15 18l-6-6 6-6"/></svg>
+            </div>
+            <div>
+              <div style="font-size:15px;font-weight:800;">Tạo tài khoản mới</div>
+              <div style="font-size:10px;color:var(--muted);margin-top:2px;">Bắt đầu quản lý ngân sách minh bạch cùng DEFT.</div>
+            </div>
+            <div class="card" style="padding:11px;display:flex;flex-direction:column;gap:8px;">
+              <div><div style="font-size:9.5px;color:var(--muted);margin-bottom:3px;">Tên hiển thị</div><div class="field">Nguyễn Minh Anh</div></div>
+              <div><div style="font-size:9.5px;color:var(--muted);margin-bottom:3px;">Email</div><div class="field">minhanh@deft.app</div></div>
+              <div><div style="font-size:9.5px;color:var(--muted);margin-bottom:3px;">Mật khẩu</div><div class="field" style="justify-content:space-between;"><span>••••••••••</span><span style="font-size:9.5px;color:var(--ok);font-weight:700;">Rất mạnh</span></div></div>
+              <div style="display:grid;grid-template-columns:repeat(4,1fr);gap:4px;">
+                <div style="height:4px;border-radius:2px;background:var(--ok);"></div>
+                <div style="height:4px;border-radius:2px;background:var(--ok);"></div>
+                <div style="height:4px;border-radius:2px;background:var(--ok);"></div>
+                <div style="height:4px;border-radius:2px;background:var(--ok);"></div>
+              </div>
+              <div style="display:flex;gap:6px;align-items:flex-start;font-size:9.5px;color:var(--muted);line-height:1.35;">
+                <span style="width:13px;height:13px;border-radius:4px;background:var(--primary-solid);color:#fff;display:inline-flex;align-items:center;justify-content:center;flex-shrink:0;"><svg width="9" height="9" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3"><polyline points="20 6 9 17 4 12"/></svg></span>
+                <span>Tôi đồng ý <strong style="color:var(--primary);">Điều khoản</strong> &amp; <strong style="color:var(--primary);">Bảo mật</strong> (NĐ 13/2023).</span>
+              </div>
+              <div class="btn-full">Đăng ký</div>
+            </div>
+          </div>
+        </article>
+      </div>
+
+      <!-- 3. TOP-RIGHT: REAL NotificationsScreen -->
+      <div class="slot slot-alerts">
+        <article class="node" data-node="alerts" tabindex="0">
+          <div class="status-strip"><span>9:41</span><div class="island" style="width:48px;height:12px;"></div><span>92%</span></div>
+          <div class="app-hdr"><span>Trung tâm thông báo</span><span style="font-size:9.5px;color:var(--primary);font-weight:600;">Đọc tất cả</span></div>
+          <div class="scr-body" style="gap:7px;">
+            <div style="font-size:9.5px;font-weight:700;color:var(--muted);letter-spacing:0.06em;">HÔM NAY</div>
+
+            <div class="card" style="padding:9px;border-left:3.5px solid var(--danger);">
+              <div class="row"><strong style="font-size:10.5px;">Vượt ngân sách Ăn ngoài</strong><span class="pill" style="background:rgba(255,77,94,0.18);color:var(--danger);">VƯỢT MỨC</span></div>
+              <div style="font-size:9.5px;color:var(--muted);margin:3px 0 6px;">Đã vượt 240.000 đ so với hạn mức.</div>
+              <div style="display:flex;gap:5px;"><span class="pill" style="background:var(--primary-solid);color:#fff;">Xem giao dịch</span><span class="pill" style="background:var(--panel-subtle);color:var(--fg);">Chỉnh hạn mức</span></div>
+            </div>
+
+            <div class="card" style="padding:9px;border-left:3.5px solid var(--warn80);">
+              <div class="row"><strong style="font-size:10.5px;">Mua sắm chạm 82%</strong><span class="pill" style="background:rgba(185,28,28,0.18);color:var(--warn80);">80%</span></div>
+              <div style="font-size:9.5px;color:var(--muted);margin-top:3px;">Dự kiến hết sau <strong style="color:var(--fg);">3 ngày</strong> nếu giữ nhịp.</div>
+            </div>
+
+            <div style="font-size:9.5px;font-weight:700;color:var(--muted);letter-spacing:0.06em;margin-top:2px;">HÔM QUA</div>
+
+            <div class="card" style="padding:9px;border-left:3.5px solid var(--warn70);">
+              <div class="row"><strong style="font-size:10.5px;">Ăn uống đạt 74%</strong><span class="pill" style="background:rgba(255,159,64,0.18);color:var(--warn70);">70%</span></div>
+              <div style="font-size:9.5px;color:var(--muted);margin-top:3px;">Còn 910.000 đ cho 11 ngày còn lại.</div>
+            </div>
+
+            <div class="card" style="padding:9px;border-left:3.5px solid var(--warn50);opacity:0.86;">
+              <div class="row"><strong style="font-size:10.5px;">Hóa đơn đạt 50%</strong><span class="pill" style="background:rgba(255,194,75,0.18);color:var(--warn50);">50%</span></div>
+            </div>
+          </div>
+        </article>
+      </div>
+
+      <!-- 4. LEFT: REAL AddEditTransactionModalScreen -->
+      <div class="slot slot-txn">
+        <article class="node" data-node="txn" tabindex="0">
+          <div style="display:flex;justify-content:center;padding:8px 0 2px;background:var(--panel-surface);"><div style="width:36px;height:4px;border-radius:999px;background:var(--panel-subtle);"></div></div>
+          <div class="app-hdr"><span>Thêm giao dịch mới</span><span style="font-size:11px;color:var(--muted);">Đóng</span></div>
+          <div class="scr-body">
+            <div class="seg-row">
+              <div class="seg-opt" style="background:var(--danger);color:#fff;">Chi tiêu</div>
+              <div class="seg-opt" style="color:var(--muted);">Thu nhập</div>
+            </div>
+            <div class="card" style="text-align:center;padding:12px;">
+              <div style="font-size:9.5px;color:var(--muted);">Số tiền (VNĐ)</div>
+              <div class="tabular" style="font-size:24px;font-weight:800;margin-top:2px;">150.000 <span style="font-size:12px;color:var(--muted);">đ</span></div>
+            </div>
+            <div style="font-size:10px;color:var(--muted);font-weight:600;">Chọn danh mục</div>
+            <div class="chip-grid">
+              <div class="cat-chip on">Ăn uống</div>
+              <div class="cat-chip">Di chuyển</div>
+              <div class="cat-chip">Mua sắm</div>
+              <div class="cat-chip">Hóa đơn</div>
+            </div>
+            <div class="field">Ghi chú: Bữa trưa nhóm</div>
+            <div class="field" style="justify-content:space-between;"><span>Ngày giao dịch</span><strong style="color:var(--fg);">20/12/2026</strong></div>
+            <div class="btn-full" style="margin-top:auto;">Lưu giao dịch</div>
+          </div>
+        </article>
+      </div>
+
+      <!-- 5. RIGHT: REAL web-deft Plane-Grade Analytics Browser Window -->
+      <div class="slot slot-weekly">
+        <article class="node" data-node="weekly" tabindex="0">
+          <div class="browser-bar">
+            <div class="win-dots"><i></i><i></i><i></i></div>
+            <div class="url-pill">app.deft.finance / overview</div>
+          </div>
+          <div class="plane-shell">
+            <aside class="plane-side">
+              <strong style="font-size:11px;padding:2px 6px 6px;">DEFT Web</strong>
+              <div class="plane-nav on">Tổng quan</div>
+              <div class="plane-nav">Giao dịch</div>
+              <div class="plane-nav">Ngân sách</div>
+              <div class="plane-nav">Mục tiêu</div>
+              <div class="plane-nav">Hộp thư (3)</div>
+              <div class="plane-nav" style="margin-top:auto;">Cài đặt</div>
+            </aside>
+            <div style="padding:12px;display:flex;flex-direction:column;gap:9px;background:var(--panel-bg);">
+              <div class="row" style="font-size:11px;padding-bottom:6px;border-bottom:1px solid var(--panel-border);">
+                <strong>Phân tích chi tiêu 4 tuần</strong>
+                <span class="pill" style="background:var(--panel-surface);color:var(--muted);border:1px solid var(--panel-border);">Tháng 12/2026</span>
+              </div>
+              <div class="card" style="padding:10px;">
+                <div class="stack-chart">
+                  <div class="stack-col"><div class="stack-track"><div class="stack-fill" style="height:68%;"><span style="flex:45;background:#3F3F46"></span><span style="flex:35;background:#CA8A04"></span><span style="flex:20;background:#15803D"></span></div></div><span style="font-size:10px;color:var(--muted);">T1</span></div>
+                  <div class="stack-col"><div class="stack-track" style="border:1.5px solid var(--primary-solid);"><div class="stack-fill" style="height:100%;"><span style="flex:46;background:#B91C1C"></span><span style="flex:36;background:#3F3F46"></span><span style="flex:18;background:#C2410C"></span></div></div><span style="font-size:10px;color:var(--primary);font-weight:700;">T2</span></div>
+                  <div class="stack-col"><div class="stack-track"><div class="stack-fill" style="height:82%;"><span style="flex:48;background:#3F3F46"></span><span style="flex:25;background:#15803D"></span><span style="flex:27;background:#B91C1C"></span></div></div><span style="font-size:10px;color:var(--muted);">T3</span></div>
+                  <div class="stack-col"><div class="stack-track"><div class="stack-fill" style="height:52%;"><span style="flex:54;background:#3F3F46"></span><span style="flex:46;background:#CA8A04"></span></div></div><span style="font-size:10px;color:var(--muted);">T4</span></div>
+                </div>
+              </div>
+              <div class="row" style="font-size:10px;color:var(--muted);">
+                <span>Trung bình: <strong class="tabular" style="color:var(--fg);">1.78tr/tuần</strong></span>
+                <span style="color:var(--ok);font-weight:600;">Thu +12.5tr</span>
+              </div>
+            </div>
+          </div>
+        </article>
+      </div>
+
+      <!-- 6. BOTTOM-LEFT: REAL BudgetScreen -->
+      <div class="slot slot-budget">
+        <article class="node" data-node="budget" tabindex="0">
+          <div class="status-strip"><span>9:41</span><div class="island" style="width:48px;height:12px;"></div><span>92%</span></div>
+          <div class="app-hdr"><span>Ngân sách</span><span class="pill" style="background:var(--primary-solid);color:#fff;">+ Kỳ mới</span></div>
+          <div class="scr-body" style="gap:7px;">
+            <div class="card" style="padding:10px;">
+              <div class="row"><strong style="font-size:11px;">01/12 – 31/12/2026</strong><span class="pill" style="background:rgba(21,128,61,0.18);color:var(--ok);">Đang mở</span></div>
+              <div class="bar" style="margin:8px 0 5px;"><i style="width:80%;background:var(--primary-solid);"></i></div>
+              <div class="row tabular" style="font-size:9.5px;color:var(--muted);"><span>Phân bổ 8.000.000 đ</span><span>Tổng 10.000.000 đ</span></div>
+            </div>
+            <div class="card" style="padding:8px 10px;"><div class="row" style="font-size:11px;"><span>Ăn uống</span><strong class="tabular">3.500.000 đ</strong></div></div>
+            <div class="card" style="padding:8px 10px;"><div class="row" style="font-size:11px;"><span>Mua sắm</span><strong class="tabular">2.500.000 đ</strong></div></div>
+            <div class="card" style="padding:8px 10px;"><div class="row" style="font-size:11px;"><span>Hóa đơn</span><strong class="tabular">2.000.000 đ</strong></div></div>
+          </div>
+        </article>
+      </div>
+
+      <!-- 7. BOTTOM-RIGHT: REAL GoalsScreen & SettingsScreen -->
+      <div class="slot slot-goals">
+        <article class="node" data-node="goals" tabindex="0">
+          <div class="status-strip"><span>9:41</span><div class="island" style="width:48px;height:12px;"></div><span>92%</span></div>
+          <div class="app-hdr"><span>Mục tiêu &amp; Cài đặt</span><span style="font-size:10px;color:var(--muted);">VND</span></div>
+          <div class="scr-body" style="gap:7px;">
+            <div class="card" style="padding:10px;">
+              <div class="row"><strong style="font-size:11px;">Quỹ dự phòng cá nhân</strong><strong class="tabular" style="font-size:11px;color:var(--primary);">54%</strong></div>
+              <div class="bar" style="margin:6px 0;"><i style="width:54%;background:var(--primary-solid);"></i></div>
+              <div class="row tabular" style="font-size:9.5px;color:var(--muted);"><span>6.500.000 / 12.000.000 đ</span><span class="pill" style="background:var(--primary-solid);color:#fff;">Nạp tiền</span></div>
+            </div>
+            <div class="card" style="padding:8px 10px;"><div class="row" style="font-size:11px;"><span>Cảnh báo ngưỡng</span><div class="sw"></div></div></div>
+            <div class="card" style="padding:8px 10px;"><div class="row" style="font-size:11px;"><span>Chế độ tối</span><div class="sw"></div></div></div>
+            <div style="display:grid;grid-template-columns:1fr 1fr;gap:6px;">
+              <div class="card" style="padding:7px;text-align:center;font-size:10.5px;font-weight:600;">Xuất JSON</div>
+              <div class="card" style="padding:7px;text-align:center;font-size:10.5px;font-weight:600;color:var(--danger);">Xóa tài khoản</div>
+            </div>
+          </div>
+        </article>
+      </div>
+    </div>
+  </div>
+
+  <footer class="hud-bottom">
+    <div class="row" style="align-items:flex-start;">
+      <div style="min-width:0;">
+        <div id="capTitle" style="font-size:13.5px;font-weight:700;">1/9 · Toàn cảnh 3D gợn sóng (7 giao diện thật)</div>
+        <p id="capDesc" style="font-size:12px;color:var(--muted);margin:2px 0 0;line-height:1.45;">Màn hình Mobile Dashboard nằm nổi ở trung tâm, bao quanh bởi 6 giao diện chức năng thật (Mobile + Web Plane) đang chuyển động nhịp sóng.</p>
+      </div>
+      <div style="display:flex;gap:6px;flex-shrink:0;">
+        <button class="btn" id="prevBtn" type="button">Trước</button>
+        <button class="btn primary" id="nextBtn" type="button">Tiếp</button>
+      </div>
+    </div>
+    <div class="chips" id="chips"></div>
+  </footer>
+
+  <script>
+    const STOPS = [
+      { id: 'overview', label: 'Toàn cảnh 3D', tx: 0, ty: -35, rx: 50, rz: -20, scale: 0.66, title: 'Toàn cảnh 3D gợn sóng (7 giao diện thật)', desc: 'Màn hình Mobile Dashboard nằm nổi ở trung tâm, bao quanh bởi 6 giao diện chức năng thật (Mobile + Web Plane) đang chuyển động nhịp sóng.' },
+      { id: 'main', label: 'Dashboard', tx: 0, ty: 10, rx: 8, rz: 0, scale: 0.92, title: 'Trung tâm · Trang chủ / Dashboard (Mobile)', desc: 'Giao diện điện thoại thật với thanh trạng thái, KPI tổng hạn mức, danh mục dùng icon Lucide, nút nổi (+) và thanh điều hướng 5 tab.' },
+      { id: 'auth', label: 'Đăng ký', tx: 470, ty: 225, rx: 10, rz: 4, scale: 1.08, title: 'Màn hình Đăng ký & Quyền riêng tư', desc: 'Thanh đo độ mạnh mật khẩu 4 nấc, ô tick đồng ý Điều khoản & Chính sách bảo mật (NĐ 13/2023/NĐ-CP & GDPR) trước khi tạo tài khoản.' },
+      { id: 'budget', label: 'Ngân sách', tx: 255, ty: -430, rx: 12, rz: 4, scale: 1.18, title: 'Quản lý Kỳ ngân sách & Hạn mức', desc: 'Theo dõi kỳ đang mở, nút Tạo kỳ mới (tự động đóng kỳ cũ) và chỉnh hạn mức chi tiêu theo từng danh mục.' },
+      { id: 'txn', label: 'Giao dịch', tx: 485, ty: -200, rx: 10, rz: 4, scale: 1.08, title: 'Bottom Sheet Ghi giao dịch (Chi / Thu)', desc: 'Nút gạt tương phản cao Chi tiêu / Thu nhập, ô nhập số tiền lớn rõ nét, chọn danh mục nhanh và lưu ngày theo múi giờ Việt Nam.' },
+      { id: 'weekly', label: 'Web Plane', tx: -520, ty: -185, rx: 10, rz: -5, scale: 1.06, title: 'Cửa sổ Web Plane · Biểu đồ 4 tuần', desc: 'Phiên bản desktop với thanh bên thu gọn, điều hướng chuẩn Plane và biểu đồ cột chồng Tuần 1–4 tương tác trực tiếp.' },
+      { id: 'alerts', label: 'Thông báo', tx: -475, ty: 230, rx: 10, rz: -4, scale: 1.06, title: 'Trung tâm cảnh báo 50 / 70 / 80 / 100%', desc: 'Gom nhóm Hôm nay / Hôm qua, viền màu tĩnh tăng cấp độ, dự báo số ngày còn lại kèm nút hành động một chạm.' },
+      { id: 'goals', label: 'Mục tiêu & CĐ', tx: -260, ty: -435, rx: 12, rz: -4, scale: 1.18, title: 'Mục tiêu tiết kiệm & Cài đặt dữ liệu', desc: 'Nạp tiền quỹ dự phòng, bật/tắt cảnh báo, Chế độ tối, xuất toàn bộ dữ liệu JSON hoặc xóa tài khoản vĩnh viễn.' },
+      { id: 'eagle', label: 'Nhìn trên cao', tx: 0, ty: -35, rx: 63, rz: 15, scale: 0.62, title: 'Góc chim bay — Một hệ sinh thái đồng bộ', desc: 'Tất cả 7 màn hình kết nối cùng API NestJS + PostgreSQL (RLS). Dùng chung trên Mobile PWA (:8081) và Web Plane (:5173).' }
+    ];
+
+    let stopIdx = 0, cam = { tx: 0, ty: -35, rx: 50, rz: -20, scale: 0.66 }, topDown = false, tourTimer = null;
+    let isDragging = false, startX = 0, startY = 0, baseRx = 0, baseRz = 0;
+    const cameraEl = document.getElementById('camera'), viewport = document.getElementById('viewport');
+
+    function applyCamera(instant = false) {
+      cameraEl.classList.toggle('instant', instant);
+      cameraEl.style.transform = `scale(${cam.scale}) rotateX(${cam.rx}deg) rotateZ(${cam.rz}deg) translate3d(${cam.tx}px, ${cam.ty}px, 0px)`;
+    }
+    function updateFocusStyles(id) {
+      const isWide = id === 'overview' || id === 'eagle';
+      document.querySelectorAll('.node').forEach(el => {
+        const key = el.dataset.node;
+        el.classList.toggle('focused', !isWide && key === id);
+        el.classList.toggle('dimmed', !isWide && key !== id);
+      });
+      document.querySelectorAll('.wires path').forEach(p => p.classList.toggle('active', !isWide && p.id === 'wire-' + id));
+      document.querySelectorAll('.chip').forEach((c, i) => c.classList.toggle('on', i === stopIdx));
+    }
+    function flyTo(index) {
+      stopIdx = (index + STOPS.length) % STOPS.length;
+      const st = STOPS[stopIdx];
+      cam = { tx: st.tx, ty: st.ty, rx: st.rx, rz: st.rz, scale: st.scale };
+      applyCamera(false); updateFocusStyles(st.id);
+      document.getElementById('capTitle').textContent = `${stopIdx + 1}/${STOPS.length} · ${st.title}`;
+      document.getElementById('capDesc').textContent = st.desc;
+    }
+    function setTour(on) {
+      if (tourTimer) { clearInterval(tourTimer); tourTimer = null; }
+      const btn = document.getElementById('tourBtn');
+      if (on) {
+        btn.textContent = 'Tạm dừng';
+        flyTo(stopIdx === STOPS.length - 1 ? 0 : stopIdx + 1);
+        tourTimer = setInterval(() => { if (stopIdx >= STOPS.length - 1) setTour(false); else flyTo(stopIdx + 1); }, 3900);
+      } else btn.textContent = 'Bắt đầu Flythrough';
+    }
+
+    const chipsBox = document.getElementById('chips');
+    chipsBox.innerHTML = STOPS.map((s, i) => `<button type="button" class="chip ${i===0?'on':''}" data-stop="${i}">${s.label}</button>`).join('');
+    chipsBox.querySelectorAll('.chip').forEach(b => b.addEventListener('click', () => { setTour(false); flyTo(+b.dataset.stop); }));
+    document.querySelectorAll('.node').forEach(el => el.addEventListener('click', e => {
+      if (Math.abs(e.clientX - startX) > 6 || Math.abs(e.clientY - startY) > 6) return;
+      setTour(false); const found = STOPS.findIndex(s => s.id === el.dataset.node); if (found >= 0) flyTo(found);
+    }));
+    viewport.addEventListener('pointerdown', e => {
+      if (e.target.closest('.hud-top, .hud-bottom')) return;
+      isDragging = true; startX = e.clientX; startY = e.clientY; baseRx = cam.rx; baseRz = cam.rz;
+      viewport.classList.add('dragging'); setTour(false);
+    });
+    window.addEventListener('pointermove', e => {
+      if (!isDragging) return;
+      cam.rz = baseRz + (e.clientX - startX) * 0.14;
+      cam.rx = Math.max(0, Math.min(72, baseRx - (e.clientY - startY) * 0.14));
+      applyCamera(true);
+    });
+    window.addEventListener('pointerup', () => { isDragging = false; viewport.classList.remove('dragging'); });
+    viewport.addEventListener('wheel', e => { e.preventDefault(); setTour(false); cam.scale = Math.max(0.36, Math.min(1.5, cam.scale - e.deltaY * 0.0006)); applyCamera(true); }, { passive: false });
+
+    document.getElementById('prevBtn').addEventListener('click', () => { setTour(false); flyTo(stopIdx - 1); });
+    document.getElementById('nextBtn').addEventListener('click', () => { setTour(false); flyTo(stopIdx + 1); });
+    document.getElementById('tourBtn').addEventListener('click', () => setTour(!tourTimer));
+    document.getElementById('angleBtn').addEventListener('click', () => {
+      setTour(false); topDown = !topDown;
+      cam = topDown ? { tx: 0, ty: -20, rx: 0, rz: 0, scale: 0.56 } : { tx: 0, ty: -35, rx: 50, rz: -20, scale: 0.66 };
+      document.getElementById('angleBtn').textContent = topDown ? 'Góc 3D nghiêng' : 'Nhìn thẳng từ trên';
+      stopIdx = 0; applyCamera(false); updateFocusStyles('overview');
+    });
+    document.getElementById('themeBtn').addEventListener('click', () => {
+      const isLight = document.documentElement.classList.toggle('light');
+      document.getElementById('themeBtn').textContent = isLight ? 'Nền tối' : 'Nền sáng';
+    });
+    document.addEventListener('keydown', e => {
+      if (e.key === 'ArrowRight') { setTour(false); flyTo(stopIdx + 1); }
+      else if (e.key === 'ArrowLeft') { setTour(false); flyTo(stopIdx - 1); }
+      else if (e.key === ' ') { e.preventDefault(); setTour(!tourTimer); }
+      else if (e.key === 'Escape') { setTour(false); flyTo(0); }
+    });
+
+    const fitScale = window.innerWidth < 760 ? 0.36 : window.innerWidth < 1100 ? 0.5 : 0.66;
+    STOPS[0].scale = fitScale; STOPS[STOPS.length - 1].scale = fitScale * 0.92;
+    cam.scale = fitScale; applyCamera(true); updateFocusStyles('overview');
+  </script>
+</body>
+</html>

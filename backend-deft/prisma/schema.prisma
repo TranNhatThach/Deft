@@ -10,37 +10,60 @@ generator client {
 enum CategoryType {
   expense
   income
+
+  @@map("category_type")
 }
 
 enum BudgetPeriodStatus {
   open
   closed
+
+  @@map("budget_period_status")
 }
 
 enum TransactionType {
   expense
   income
+
+  @@map("transaction_type")
+}
+
+enum RecurringFrequency {
+  daily
+  weekly
+  monthly
+
+  @@map("recurring_frequency")
 }
 
 enum NotificationType {
   threshold_alert
   period_reminder
+
+  @@map("notification_type")
 }
 
 model User {
-  id            String         @id @default(uuid()) @db.Uuid
-  email         String         @unique @db.VarChar(255)
-  password_hash String         @db.VarChar(255)
-  display_name  String         @db.VarChar(255)
-  currency      String         @default("VND") @db.VarChar(10)
-  created_at    DateTime       @default(now()) @db.Timestamptz
-  updated_at    DateTime       @updatedAt @db.Timestamptz
+  id                     String    @id @default(uuid()) @db.Uuid
+  email                  String    @unique @db.VarChar(255)
+  password_hash          String    @db.VarChar(255)
+  display_name           String    @db.VarChar(255)
+  currency               String    @default("VND") @db.VarChar(10)
+  notifications_enabled  Boolean   @default(true)
+  ui_preferences         Json?     @db.JsonB
+  consent_accepted_at    DateTime? @db.Timestamptz
+  privacy_policy_version String?   @db.VarChar(32)
+  created_at             DateTime  @default(now()) @db.Timestamptz
+  updated_at             DateTime  @updatedAt @db.Timestamptz
 
-  refresh_tokens RefreshToken[]
-  categories     Category[]
-  budget_periods BudgetPeriod[]
-  transactions   Transaction[]
-  notifications  Notification[]
+  refresh_tokens         RefreshToken[]
+  password_reset_tokens  PasswordResetToken[]
+  categories             Category[]
+  budget_periods         BudgetPeriod[]
+  transactions           Transaction[]
+  recurring_transactions RecurringTransaction[]
+  savings_goals          SavingsGoal[]
+  notifications          Notification[]
 
   @@map("users")
 }
@@ -51,10 +74,27 @@ model RefreshToken {
   token_hash String    @db.VarChar(255)
   expires_at DateTime  @db.Timestamptz
   revoked_at DateTime? @db.Timestamptz
+  created_at DateTime  @default(now()) @db.Timestamptz
 
   user User @relation(fields: [user_id], references: [id], onDelete: Cascade)
 
+  @@index([token_hash])
+  @@index([user_id, revoked_at])
   @@map("refresh_tokens")
+}
+
+model PasswordResetToken {
+  id         String    @id @default(uuid()) @db.Uuid
+  user_id    String    @db.Uuid
+  token_hash String    @unique @db.VarChar(255)
+  expires_at DateTime  @db.Timestamptz
+  used_at    DateTime? @db.Timestamptz
+  created_at DateTime  @default(now()) @db.Timestamptz
+
+  user User @relation(fields: [user_id], references: [id], onDelete: Cascade)
+
+  @@index([user_id, used_at])
+  @@map("password_reset_tokens")
 }
 
 model Category {
@@ -66,11 +106,14 @@ model Category {
   created_at DateTime     @default(now()) @db.Timestamptz
   updated_at DateTime     @updatedAt @db.Timestamptz
 
-  user         User          @relation(fields: [user_id], references: [id], onDelete: Cascade)
-  budgets      Budget[]
-  transactions Transaction[]
-  alert_logs   AlertLog[]
+  user                   User                   @relation(fields: [user_id], references: [id], onDelete: Cascade)
+  budgets                Budget[]
+  transactions           Transaction[]
+  recurring_transactions RecurringTransaction[]
+  alert_logs             AlertLog[]
 
+  @@unique([user_id, name, type])
+  @@index([user_id, type])
   @@map("categories")
 }
 
@@ -82,27 +125,31 @@ model BudgetPeriod {
   status      BudgetPeriodStatus @default(open)
   total_limit Decimal            @db.Decimal(14, 2)
   created_at  DateTime           @default(now()) @db.Timestamptz
+  updated_at  DateTime           @updatedAt @db.Timestamptz
 
   user         User          @relation(fields: [user_id], references: [id], onDelete: Cascade)
   budgets      Budget[]
   transactions Transaction[]
   alert_logs   AlertLog[]
 
+  @@index([user_id, status])
+  @@index([user_id, start_date, end_date])
   @@map("budget_periods")
 }
 
 model Budget {
-  id               String  @id @default(uuid()) @db.Uuid
-  budget_period_id String  @db.Uuid
-  category_id      String  @db.Uuid
-  limit_amount     Decimal @db.Decimal(14, 2)
-  spent_amount     Decimal @default(0) @db.Decimal(14, 2)
+  id               String   @id @default(uuid()) @db.Uuid
+  budget_period_id String   @db.Uuid
+  category_id      String   @db.Uuid
+  limit_amount     Decimal  @db.Decimal(14, 2)
+  spent_amount     Decimal  @default(0) @db.Decimal(14, 2)
+  created_at       DateTime @default(now()) @db.Timestamptz
+  updated_at       DateTime @updatedAt @db.Timestamptz
 
   budget_period BudgetPeriod @relation(fields: [budget_period_id], references: [id], onDelete: Cascade)
   category      Category     @relation(fields: [category_id], references: [id], onDelete: Restrict)
 
   @@unique([budget_period_id, category_id])
-  @@index([budget_period_id, category_id])
   @@map("budgets")
 }
 
@@ -114,6 +161,7 @@ model Transaction {
   amount           Decimal         @db.Decimal(14, 2)
   type             TransactionType
   note             String?         @db.VarChar(500)
+  receipt_image    String?         @db.Text
   transaction_date DateTime        @db.Timestamptz
   created_at       DateTime        @default(now()) @db.Timestamptz
   updated_at       DateTime        @updatedAt @db.Timestamptz
@@ -122,9 +170,47 @@ model Transaction {
   category      Category      @relation(fields: [category_id], references: [id], onDelete: Restrict)
   budget_period BudgetPeriod? @relation(fields: [budget_period_id], references: [id], onDelete: SetNull)
 
-  @@index([user_id, budget_period_id])
-  @@index([category_id])
+  @@index([user_id, transaction_date])
+  @@index([user_id, budget_period_id, type])
+  @@index([category_id, transaction_date])
   @@map("transactions")
+}
+
+model RecurringTransaction {
+  id              String             @id @default(uuid()) @db.Uuid
+  user_id         String             @db.Uuid
+  category_id     String             @db.Uuid
+  amount          Decimal            @db.Decimal(14, 2)
+  type            TransactionType
+  note            String?            @db.VarChar(500)
+  frequency       RecurringFrequency @default(monthly)
+  next_due_date   DateTime           @db.Date
+  is_active       Boolean            @default(true)
+  last_applied_at DateTime?          @db.Timestamptz
+  created_at      DateTime           @default(now()) @db.Timestamptz
+  updated_at      DateTime           @updatedAt @db.Timestamptz
+
+  user     User     @relation(fields: [user_id], references: [id], onDelete: Cascade)
+  category Category @relation(fields: [category_id], references: [id], onDelete: Restrict)
+
+  @@index([user_id, is_active, next_due_date])
+  @@map("recurring_transactions")
+}
+
+model SavingsGoal {
+  id            String    @id @default(uuid()) @db.Uuid
+  user_id       String    @db.Uuid
+  name          String    @db.VarChar(255)
+  target_amount Decimal   @db.Decimal(14, 2)
+  saved_amount  Decimal   @default(0) @db.Decimal(14, 2)
+  deadline      DateTime? @db.Date
+  created_at    DateTime  @default(now()) @db.Timestamptz
+  updated_at    DateTime  @updatedAt @db.Timestamptz
+
+  user User @relation(fields: [user_id], references: [id], onDelete: Cascade)
+
+  @@index([user_id, created_at])
+  @@map("savings_goals")
 }
 
 model Notification {
@@ -139,14 +225,16 @@ model Notification {
 
   user User @relation(fields: [user_id], references: [id], onDelete: Cascade)
 
+  @@index([user_id, is_read, created_at])
   @@map("notifications")
 }
 
 model AlertLog {
-  id               String  @id @default(uuid()) @db.Uuid
-  budget_period_id String  @db.Uuid
-  category_id      String? @db.Uuid
+  id               String   @id @default(uuid()) @db.Uuid
+  budget_period_id String   @db.Uuid
+  category_id      String?  @db.Uuid
   threshold        Int
+  created_at       DateTime @default(now()) @db.Timestamptz
 
   budget_period BudgetPeriod @relation(fields: [budget_period_id], references: [id], onDelete: Cascade)
   category      Category?    @relation(fields: [category_id], references: [id], onDelete: Cascade)

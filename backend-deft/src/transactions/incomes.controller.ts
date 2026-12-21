@@ -9,7 +9,7 @@ import {
   Query,
   HttpCode,
   HttpStatus,
-  BadRequestException,
+  ParseUUIDPipe,
 } from '@nestjs/common';
 import { TransactionsService } from './transactions.service';
 import { CreateIncomeDto } from './dto/create-income.dto';
@@ -35,13 +35,9 @@ export class IncomesController {
   @Get(':id')
   async findOne(
     @CurrentUser('userId') userId: string,
-    @Param('id') id: string,
+    @Param('id', new ParseUUIDPipe({ version: '4' })) id: string,
   ) {
-    const tx = await this.transactionsService.findOne(userId, id);
-    if (tx.type !== 'income') {
-      throw new BadRequestException('Bản ghi này không phải là khoản thu nhập');
-    }
-    return tx;
+    return this.transactionsService.findOne(userId, id, 'income');
   }
 
   @Post()
@@ -58,29 +54,23 @@ export class IncomesController {
   @Patch(':id')
   async update(
     @CurrentUser('userId') userId: string,
-    @Param('id') id: string,
+    @Param('id', new ParseUUIDPipe({ version: '4' })) id: string,
     @Body() dto: UpdateIncomeDto,
   ) {
-    const existing = await this.transactionsService.findOne(userId, id);
-    if (existing.type !== 'income') {
-      throw new BadRequestException('Bản ghi này không phải là khoản thu nhập');
-    }
-    return this.transactionsService.update(userId, id, {
-      ...dto,
-      type: 'income',
-    });
+    return this.transactionsService.update(
+      userId,
+      id,
+      { ...dto, type: 'income' },
+      'income',
+    );
   }
 
   @Delete(':id')
   @HttpCode(HttpStatus.NO_CONTENT)
   async remove(
     @CurrentUser('userId') userId: string,
-    @Param('id') id: string,
+    @Param('id', new ParseUUIDPipe({ version: '4' })) id: string,
   ) {
-    const existing = await this.transactionsService.findOne(userId, id);
-    if (existing.type !== 'income') {
-      throw new BadRequestException('Bản ghi này không phải là khoản thu nhập');
-    }
-    await this.transactionsService.remove(userId, id);
+    await this.transactionsService.remove(userId, id, 'income');
   }
 }

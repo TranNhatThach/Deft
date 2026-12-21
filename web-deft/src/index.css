@@ -1,0 +1,397 @@
+@import "tailwindcss";
+
+@custom-variant dark (&:where(.dark, .dark *));
+
+@theme {
+  --color-canvas: var(--bg-canvas);
+  --color-sidebar: var(--bg-sidebar);
+  --color-surface: var(--bg-surface);
+  --color-subtle: var(--bg-subtle);
+  --color-hairline: var(--border-hairline);
+  --color-ink: var(--text-primary);
+  --color-ink-secondary: var(--text-secondary);
+  --color-ink-muted: var(--text-muted);
+  --color-brand: var(--brand-primary);
+  --color-brand-hover: var(--brand-hover);
+  --color-brand-soft: var(--brand-soft);
+  --color-brand-border: var(--brand-border);
+  --color-brand-text: var(--brand-text);
+  --color-safe: #10b981;
+  --color-caution: #f59e0b;
+  --color-warning: #f97316;
+  --color-severe: #ef4444;
+  --color-exceeded: #e11d48;
+  --font-sans: var(--font-active);
+}
+
+:root {
+  color-scheme: light;
+  --font-active: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  --bg-canvas: #f5f8fc;
+  --bg-sidebar: #f0f5fb;
+  --bg-surface: #ffffff;
+  --bg-surface-glass: rgba(255, 255, 255, 1);
+  --bg-sidebar-glass: rgba(240, 245, 251, 0.92);
+  --surface-rgb: 255, 255, 255;
+  --surface-alpha: 1;
+  --bg-subtle: #eff4fb;
+  --border-hairline: #e2eaf4;
+  --skin-border: #e2eaf4;
+  --skin-shadow: #dbe6f5;
+  --text-primary: #0f172a;
+  --text-secondary: #475569;
+  --text-muted: #52627a;
+  --brand-primary: #2f6fed;
+  --brand-hover: #245cd4;
+  --brand-soft: #eef4ff;
+  --brand-border: #c7d9fc;
+  --brand-text: #2155c4;
+  --radius-card: 16px;
+  --radius-control: 12px;
+  --shadow-card: 0 1px 2px rgba(15, 23, 42, 0.04), 0 4px 12px rgba(15, 23, 42, 0.03);
+  --shadow-sheet: 0 -4px 24px rgba(15, 23, 42, 0.12);
+}
+
+.dark {
+  color-scheme: dark;
+  --bg-canvas: #0b1120;
+  --bg-sidebar: #101828;
+  --bg-surface: #151f32;
+  --bg-surface-glass: rgba(21, 31, 50, 1);
+  --bg-sidebar-glass: rgba(16, 24, 40, 0.92);
+  --surface-rgb: 21, 31, 50;
+  --bg-subtle: #1d293e;
+  --border-hairline: #27354f;
+  --skin-border: #27354f;
+  --skin-shadow: #050811;
+  --text-primary: #f8fafc;
+  --text-secondary: #9fb0c9;
+  --text-muted: #94a7c4;
+  --brand-primary: #2f6fed;
+  --brand-hover: #245cd4;
+  --brand-soft: rgba(79, 134, 247, 0.14);
+  --brand-border: rgba(114, 161, 255, 0.3);
+  --brand-text: #93bbfd;
+  --shadow-card: 0 1px 0 rgba(255, 255, 255, 0.03) inset, 0 4px 14px rgba(0, 0, 0, 0.28);
+  --shadow-sheet: 0 -4px 28px rgba(0, 0, 0, 0.48);
+}
+
+/* =========================================================
+ * PHASE 1: ThemeSkin V2 Declarative CSS Engine
+ * Zero component branching — driven purely by data-* attrs
+ * ========================================================= */
+
+:root[data-font-preset="nunito"] {
+  --font-active: "Nunito", "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+}
+
+:root[data-radius-preset="bubbly"] {
+  --radius-card: 24px;
+  --radius-control: 16px;
+}
+
+/* Base elevated card surface */
+.card-elevated {
+  border-radius: var(--radius-card);
+  background-color: var(--bg-surface-glass);
+  box-shadow: var(--shadow-card);
+  transition: transform 150ms ease, box-shadow 150ms ease, border-color 150ms ease;
+}
+
+/* 1A. Cute Sticker Skin — Bold 2px border + hard offset comic shadow */
+:root[data-surface-style="sticker"] .card-elevated {
+  border-width: 2px;
+  border-color: var(--skin-border);
+  box-shadow: 0 4px 0 0 var(--skin-shadow);
+}
+
+:root[data-surface-style="sticker"] .skin-btn-primary {
+  border: 2px solid color-mix(in srgb, var(--brand-primary) 72%, #0f172a);
+  box-shadow: 0 3px 0 0 color-mix(in srgb, var(--brand-primary) 55%, #0f172a);
+  border-radius: var(--radius-control);
+}
+
+:root[data-surface-style="sticker"] .skin-btn-primary:active {
+  transform: translateY(2px);
+  box-shadow: 0 1px 0 0 color-mix(in srgb, var(--brand-primary) 55%, #0f172a);
+}
+
+:root[data-surface-style="sticker"] .skin-btn-soft,
+:root[data-surface-style="sticker"] .skin-btn-secondary {
+  border-width: 2px;
+  border-color: var(--skin-border);
+  box-shadow: 0 2px 0 0 var(--skin-shadow);
+  border-radius: var(--radius-control);
+}
+
+/* 1B. Frosted Glass Skin — Translucent cards revealing wallpaper clearly */
+:root[data-surface-style="glass"] .card-elevated {
+  background-color: var(--bg-surface-glass);
+  backdrop-filter: blur(14px) saturate(1.18);
+  -webkit-backdrop-filter: blur(14px) saturate(1.18);
+  border-color: color-mix(in srgb, #ffffff 68%, var(--border-hairline));
+  box-shadow:
+    0 1px 0 rgba(255, 255, 255, 0.72) inset,
+    0 10px 28px rgba(15, 23, 42, 0.08);
+}
+
+.dark[data-surface-style="glass"] .card-elevated {
+  border-color: rgba(255, 255, 255, 0.14);
+  box-shadow:
+    0 1px 0 rgba(255, 255, 255, 0.08) inset,
+    0 12px 30px rgba(0, 0, 0, 0.34);
+}
+
+/* 1C. Notebook / Bullet-Journal Skin — Dashed ink borders + warm offset */
+:root[data-surface-style="notebook"] .card-elevated {
+  border-width: 1.5px;
+  border-style: dashed;
+  border-color: var(--skin-border);
+  box-shadow: 3px 3px 0 0 var(--skin-shadow);
+}
+
+/* Icon Container Skins */
+.skin-icon-box {
+  border-radius: 12px;
+  transition: transform 150ms ease;
+}
+
+:root[data-icon-container="round"] .skin-icon-box {
+  border-radius: 9999px;
+}
+
+:root[data-icon-container="sticker"] .skin-icon-box {
+  border-radius: 14px;
+  border: 2px solid #ffffff;
+  box-shadow:
+    0 0 0 1.5px var(--skin-border),
+    0 2px 0 1.5px var(--skin-shadow);
+}
+
+.dark[data-icon-container="sticker"] .skin-icon-box {
+  border-color: rgba(255, 255, 255, 0.25);
+}
+
+/* Progress Bar Striped Candy Skin */
+:root[data-progress-style="striped"] .skin-progress-fill {
+  background-image: repeating-linear-gradient(
+    -45deg,
+    rgba(255, 255, 255, 0.26) 0px,
+    rgba(255, 255, 255, 0.26) 7px,
+    transparent 7px,
+    transparent 14px
+  );
+  background-size: 20px 20px;
+}
+
+/* Ensure dialogs/sheets always stay fully opaque regardless of glass theme */
+.sheet-elevated {
+  background-color: var(--bg-surface) !important;
+  backdrop-filter: none !important;
+  box-shadow: var(--shadow-sheet);
+}
+
+@layer base {
+  html,
+  body,
+  #root {
+    min-height: 100%;
+    font-family: var(--font-sans);
+    background-color: var(--bg-canvas);
+    color: var(--text-primary);
+    overflow-x: clip;
+    -webkit-tap-highlight-color: transparent;
+  }
+
+  button,
+  a,
+  input,
+  select,
+  textarea {
+    outline-color: var(--brand-primary);
+  }
+
+  :focus-visible {
+    outline: 2px solid var(--brand-primary);
+    outline-offset: 2px;
+  }
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+@keyframes deftFadeIn {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes deftSlideUp {
+  from {
+    transform: translateY(24px);
+  }
+  to {
+    transform: translateY(0);
+  }
+}
+
+@keyframes deftSlideInRight {
+  from {
+    transform: translateX(24px);
+  }
+  to {
+    transform: translateX(0);
+  }
+}
+
+/* =========================================================
+ * PHASE 2: Lightweight Ambient Particles & Celebration FX
+ * ========================================================= */
+
+@keyframes deftSnowFall {
+  0% {
+    transform: translate3d(0, -10vh, 0) rotate(0deg);
+    opacity: 0;
+  }
+  12% {
+    opacity: 0.9;
+  }
+  85% {
+    opacity: 0.75;
+  }
+  100% {
+    transform: translate3d(28px, 108vh, 0) rotate(220deg);
+    opacity: 0;
+  }
+}
+
+@keyframes deftPetalDrift {
+  0% {
+    transform: translate3d(-10px, -10vh, 0) rotate(0deg);
+    opacity: 0;
+  }
+  15% {
+    opacity: 0.85;
+  }
+  50% {
+    transform: translate3d(38px, 50vh, 0) rotate(140deg);
+  }
+  100% {
+    transform: translate3d(-12px, 108vh, 0) rotate(310deg);
+    opacity: 0;
+  }
+}
+
+@keyframes deftTwinkle {
+  0%,
+  100% {
+    transform: scale(0.55) rotate(0deg);
+    opacity: 0.2;
+  }
+  50% {
+    transform: scale(1.15) rotate(45deg);
+    opacity: 0.9;
+  }
+}
+
+@keyframes deftBubbleRise {
+  0% {
+    transform: translate3d(0, 105vh, 0) scale(0.75);
+    opacity: 0;
+  }
+  20% {
+    opacity: 0.45;
+  }
+  80% {
+    opacity: 0.35;
+  }
+  100% {
+    transform: translate3d(18px, -10vh, 0) scale(1.1);
+    opacity: 0;
+  }
+}
+
+@keyframes deftCelebratePop {
+  0% {
+    transform: translate3d(0, 0, 0) scale(0.4);
+    opacity: 0;
+  }
+  15% {
+    opacity: 1;
+  }
+  100% {
+    transform: translate3d(var(--tx, 0px), var(--ty, -120px), 0) scale(1.15) rotate(var(--rot, 180deg));
+    opacity: 0;
+  }
+}
+
+@keyframes deftFloatGentle {
+  0%,
+  100% {
+    transform: translateY(0px);
+  }
+  50% {
+    transform: translateY(-4px);
+  }
+}
+
+.deft-float-gentle {
+  animation: deftFloatGentle 3.6s ease-in-out infinite;
+}
+
+@keyframes deftVinylSpin {
+  from {
+    transform: rotate(0deg);
+  }
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+.vinyl-spinning {
+  animation: deftVinylSpin 4.5s linear infinite;
+}
+
+.vinyl-paused {
+  animation: deftVinylSpin 4.5s linear infinite;
+  animation-play-state: paused;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .deft-ambient-particle,
+  .deft-float-gentle,
+  .deft-celebrate-particle,
+  .vinyl-spinning,
+  .vinyl-paused {
+    animation: none !important;
+  }
+  .deft-ambient-particle,
+  .deft-celebrate-particle {
+    display: none !important;
+  }
+}
+
+/* Subtle custom scrollbars */
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+::-webkit-scrollbar-thumb {
+  background: var(--border-hairline);
+  border-radius: 9999px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: var(--text-muted);
+}

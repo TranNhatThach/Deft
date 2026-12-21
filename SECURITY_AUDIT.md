@@ -1,93 +1,74 @@
-# Deft MVP Security Audit Report
+# DEFT Security & Compliance Audit Report
 
-**Project:** Deft — Personal Finance Management App  
-**Scope:** Phase 0 -> Phase 5 Full Security Assessment  
-**Audit Date:** 2026-07-29  
-**Status:** PASSED (With verified controls & active mitigations)  
-
----
-
-## 1. Rate Limiting Compliance Matrix
-
-All API endpoints are protected against Abuse / Brute-force attacks via `@nestjs/throttler` global guard and custom endpoint decorators.
-
-| Endpoint Path | Method | Rate Limit Configuration | Guard / Decorator | Verified Response on Limit Exceeded |
-|---|---|---|---|---|
-| `/auth/login` | POST | 5 attempts / 15 minutes (900s) | `@Throttle({ default: { limit: 5, ttl: 900000 } })` | `HTTP 429 Too Many Requests` + `Retry-After` header |
-| `/auth/register` | POST | 5 attempts / 15 minutes (900s) | `@Throttle({ default: { limit: 5, ttl: 900000 } })` | `HTTP 429 Too Many Requests` + `Retry-After` header |
-| `/auth/refresh` | POST | 5 attempts / 15 minutes (900s) | `@Throttle({ default: { limit: 5, ttl: 900000 } })` | `HTTP 429 Too Many Requests` + `Retry-After` header |
-| `/auth/logout` | POST | 100 req / 1 minute (60s) | Global ThrottlerGuard | `HTTP 429 Too Many Requests` |
-| `/users/me` | GET / PATCH | 100 req / 1 minute (60s) | Global ThrottlerGuard | `HTTP 429 Too Many Requests` |
-| `/categories/*` | GET / POST / PATCH / DELETE | 100 req / 1 minute (60s) | Global ThrottlerGuard | `HTTP 429 Too Many Requests` |
-| `/budget-periods/*` | GET / POST / PATCH | 100 req / 1 minute (60s) | Global ThrottlerGuard | `HTTP 429 Too Many Requests` |
-| `/budgets/*` | PATCH | 100 req / 1 minute (60s) | Global ThrottlerGuard | `HTTP 429 Too Many Requests` |
-| `/transactions/*` | GET / POST / PATCH / DELETE | 100 req / 1 minute (60s) | Global ThrottlerGuard | `HTTP 429 Too Many Requests` |
-| `/notifications/*` | GET / PATCH | 100 req / 1 minute (60s) | Global ThrottlerGuard | `HTTP 429 Too Many Requests` |
+**Project:** DEFT — Personal Finance & Budget Management System (`backend-deft`, `web-deft`, `mobile-deft`, `shared/`)  
+**Audit Date:** 2026-12-20  
+**Methodology:** Two-Stage Independent Review (`Stage 1 Spec & Cross-App Contract Compliance` -> `Stage 2 Cloudflare Edge Security, 7 Junior Developer Traps & Compliance Launch Gate`)  
+**Status:** Source-level hardening complete (`0 CRITICAL`, `0 HIGH` open). Deployment/runtime items listed under Section 6 require live environment verification (`NEEDS_VALIDATION`).
 
 ---
 
-## 2. Hardcoded Secrets Audit
+## 1. Endpoint & Rate Limiting Matrix
 
-- [x] **Git Repository Scan:** Executed regex scan (`grep -iE "password|secret|api_key|connectionString"`) across codebase. No production secrets found.
-- [x] **Environment Variable Isolation:** 
-  - Backend secrets (`JWT_ACCESS_SECRET`, `JWT_REFRESH_SECRET`, `DATABASE_URL`) loaded exclusively through `@nestjs/config` `ConfigService`.
-  - Docker Compose uses string interpolations (`${POSTGRES_USER}`, `${POSTGRES_PASSWORD}`) reading from root/backend `.env`.
-- [x] **Mobile Bundle Protection:**
-  - Client application (`mobile-deft`) only imports `EXPO_PUBLIC_API_URL` and `EXPO_PUBLIC_USE_MOCK`.
-  - Zero database credentials, private keys, or JWT secret keys exist within Expo bundle.
-- [x] **Gitignore Audit:** Verified root `.gitignore` contains `.env`, `.env.*` (excluding `.env.example`).
-
----
-
-## 3. Input Validation & Payload Sanitization Audit
-
-- [x] **Global Validation Pipe:** Configured in NestJS `main.ts`:
-  ```typescript
-  app.useGlobalPipes(
-    new ValidationPipe({
-      whitelist: true,
-      forbidNonWhitelisted: true,
-      transform: true,
-    }),
-  );
-  ```
-- [x] **Payload Size Enforcement:** `express.json({ limit: '1mb' })` enforced globally to block denial-of-service via massive JSON payloads.
-- [x] **DTO Rule Audit:**
-  - `CreateTransactionDto` / `UpdateTransactionDto`: `@IsUUID('4')`, `@Min(0.01)`, `@Max(1000000000000)`, `@IsISO8601()`.
-  - `CreateBudgetPeriodDto`: `@IsISO8601()`, `@Min(0)`, `@Max(1000000000000)`.
-  - `UpsertBudgetDto` / `UpdateBudgetDto`: `@Min(0)`, `@Max(1000000000000)`.
-  - `RegisterDto` / `LoginDto`: `@IsEmail()`, `@MinLength(6)`, `@MaxLength(100)`.
-- [x] **Information Leakage Prevention:** Global `HttpExceptionFilter` intercepts database driver exceptions (`P2002`, `P2003`, `P2025`) and sanitizes responses into standard HTTP 400/404/409/500 JSON without exposing internal table schemas or stack traces.
+| Route Group | Auth / Guard | Rate Limit | Cache Policy |
+| :--- | :--- | :--- | :--- |
+| `GET /health` | `@Public()` | Global (`100 / 60s`) | Default |
+| `POST /auth/register`, `/login`, `/refresh` | `@Public()` (+ optional Turnstile `siteverify`) | `5 / 15m` (`900000ms`) | `private, no-store` |
+| `POST /auth/logout` | `@Public()` (token-hash revocation) | Global (`100 / 60s`) | `private, no-store` |
+| `POST /auth/change-password` | JWT Bearer | `5 / 15m` (`900000ms`) | `private, no-store` |
+| `GET / PATCH / DELETE /users/me`, `GET /users/me/export` | JWT Bearer | Global (`100 / 60s`) | `private, no-store` |
+| `/categories/*`, `/budget-periods/*` (incl. `summary`, `weekly-analytics`), `/budgets/*`, `/savings-goals/*` (incl. `top-up`), `/transactions/*`, `/incomes/*`, `/notifications/*` | JWT Bearer + `ParseUUIDPipe({ version: '4' })` + strict `user_id` ownership | Global (`100 / 60s`) | `private, no-store` |
 
 ---
 
-## 4. Multi-Tenant Authorization & Data Isolation Test Matrix
+## 2. Hardened Controls Verified in Source
 
-Tested cross-tenant resource access by simulating requests using User B's JWT token targeted at User A's resource IDs.
-
-| Resource Endpoint | Action | Access Condition | Result | Security Status |
-|---|---|---|---|---|
-| `/transactions/:id` | PATCH / DELETE | User B attempts to edit/delete User A's transaction | `403 Forbidden` / `404 Not Found` | PASSED |
-| `/categories/:id` | PATCH / DELETE | User B attempts to edit/delete User A's category | `403 Forbidden` / `404 Not Found` | PASSED |
-| `/budget-periods/:id/summary` | GET | User B attempts to read User A's period summary | `403 Forbidden` / `404 Not Found` | PASSED |
-| `/budgets/:id` | PATCH | User B attempts to edit User A's category budget | `403 Forbidden` / `404 Not Found` | PASSED |
-| `/notifications/:id/read` | PATCH | User B attempts to mark User A's notification as read | `403 Forbidden` / `404 Not Found` | PASSED |
+- **Secrets & Production Fail-Fast (`env.validation.ts`):** Aborts startup in `production` when `JWT_ACCESS_SECRET` / `JWT_REFRESH_SECRET` is missing, `< 32` chars, matches known placeholders, or are identical. Zero hardcoded secret fallbacks in `auth.service.ts` / `jwt.strategy.ts`. Zero `Math.random()` across `backend-deft/src`, `web-deft/src`, and `mobile-deft/src`.
+- **Transport, CORS & Edge Headers (`main.ts`, `SecurityHeadersMiddleware`, `web-deft/public/_headers`):**
+  - Explicit `CORS_ALLOWED_ORIGINS` allowlist in production (fail-closed when unset); `1mb` JSON/URL-encoded body limit; optional `TRUST_PROXY`.
+  - `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`, `Referrer-Policy`, `Permissions-Policy`, `CSP`, and HSTS (`production`).
+  - `Cache-Control: private, no-store` + `Vary: Authorization, Origin` emitted in middleware for ALL non-`/health` routes (including `401`/`404`/`429` error responses).
+- **Auth & Session Lifecycle:**
+  - Strong password policy (`8..128` chars, uppercase, digit, special char).
+  - Refresh token hashed with SHA-256 (`crypto.randomBytes(40)`), rotated atomically via conditional `updateMany({ where: { id, revoked_at: null } })`.
+  - `POST /auth/change-password` revokes all active refresh tokens atomically; both Web and Mobile exclude `/auth/change-password` from 401 refresh retry and force clean re-login.
+  - Web access token lives strictly in memory; `onAuthFailure` resets UI state cleanly (zero Zombie 401 loops).
+- **Atomicity, Validation & Financial Invariants:**
+  - Global `ValidationPipe({ whitelist: true, forbidNonWhitelisted: true, transform: true })`.
+  - All amount DTOs bounded to `[0.01, 999999999999.99]` (`DECIMAL(14,2)`); strict Y/M/D round-trip date parsing; decimal burn-rate rounding for small non-VND spend.
+  - `TransactionsService.update/remove` block mutations on `closed` periods (`400 BadRequestException`).
+  - Atomic `$transaction` wrapping across `auth`, `budget-periods`, `budgets`, `transactions`, `savings-goals`, and `users/me` FK-safe cascade delete.
+  - `alert_logs` partial unique indexes (`WHERE category_id IS NOT NULL` / `WHERE category_id IS NULL`) + `createMany({ skipDuplicates: true })`.
+  - Parameterized `set_config` in `PrismaService.withUserRls`; zero raw SQL string interpolation.
+  - `HttpExceptionFilter` maps `P2002->409`, `P2025->404`, `P2023/P2003/P2000/22003->400` without leaking SQL/stack.
+- **Compliance & UI Hygiene:**
+  - Explicit `accepted_terms: true` consent + `consent_accepted_at` / `privacy_policy_version` stored on registration.
+  - Self-service `DELETE /users/me` cascade deletion + `GET /users/me/export` data portability (excludes `password_hash` and `refresh_tokens`).
+  - Privacy Policy & Terms modals across Web and Mobile; OWASP formula-injection escaping on CSV export; zero `innerHTML`/`dangerouslySetInnerHTML`/`mockServer.ts`/decorative emojis/unverified marketing claims.
+- **Container Hardening:** `Dockerfile` runs as non-root `USER node` with `HEALTHCHECK` on `/health`; `docker-compose.yml` binds Postgres to `127.0.0.1:${POSTGRES_PORT:-5432}:5432` and requires explicit `POSTGRES_PASSWORD` / `DATABASE_URL`.
 
 ---
 
-## 5. JWT Lifecycle & Refresh Token Security Audit
+## 3. Residual Hardening Backlog (Non-Blocking Tracked Items)
 
-- [x] **Token Expirations:** Access tokens expire in 15 minutes (`15m`). Refresh tokens expire in 7 days (`7d`).
-- [x] **Hash Storage:** Refresh tokens are hashed using SHA-256 before storage in database table `refresh_tokens`. Plaintext tokens are never stored.
-- [x] **Refresh Token Rotation:** On calling `/auth/refresh`, the old refresh token is immediately revoked (`revoked_at = now()`), and a fresh pair of Access + Refresh tokens is generated.
-- [x] **Logout Revocation:** On `/auth/logout`, the refresh token hash is marked as revoked in database, blocking any future refresh calls with that token.
+| Item | Severity | Notes |
+| :--- | :--- | :--- |
+| Wire `PrismaService.withUserRls` under dedicated non-superuser DB role | Medium | `FORCE ROW LEVEL SECURITY` policies are defined for all 6 user tables in `schema.sql`, while current ORM services enforce `where: { user_id }`. |
+| Migrate Mobile tokens from `AsyncStorage` to `expo-secure-store` | Medium | Stores JWTs in iOS Keychain / Android Keystore instead of AsyncStorage. |
+| Enforce `TURNSTILE_SECRET_KEY` on production Web + coordinate Mobile attestation | Medium | Web resets single-use Turnstile widget on failed submit; mobile auth does not yet pass `turnstile_token`. |
+| Upgrade Web `refresh_token` from `sessionStorage` to `httpOnly; Secure; SameSite=Lax` cookie | Low | Requires backend cookie-setting auth flow. |
+| Dynamic `AUTH_THROTTLE_TTL` / `AUTH_THROTTLE_LIMIT` env wiring | Low | Currently hardcoded `{ limit: 5, ttl: 900000 }` on auth routes. |
+| Full multi-page server CSV export (Web) & `Share` file export for large JSON (Mobile) | Low | Current Web CSV exports the loaded page (`<= 20` rows). |
 
 ---
 
-## 6. Residual Vulnerabilities & Recommendations
+## 4. `NEEDS_VALIDATION` Before Public Production Launch
 
-| Vulnerability / Concern | Severity | Current Status | Recommendation / Fix Plan |
-|---|---|---|---|
-| Lack of HTTPS in local dev environment | Low | Dev mode only | Enforce TLS/HTTPS termination via Reverse Proxy (Nginx / Caddy) on production VPS. |
-| Single-origin CORS setting | Low | Dev mode only | Restrict CORS `origin` to specific mobile app scheme / web domain in production. |
-| In-app notification delivery without push | Low | By Design (MVP Scope) | Upgrade to FCM / APNS in post-MVP phase for background push notifications. |
+1. **Live PostgreSQL 16 verification:** Start Docker Desktop / PostgreSQL, apply `schema.sql` (do not rely on `prisma db push` alone for partial unique indexes, triggers, CHECK constraints, and RLS policies), run `npx prisma db push --skip-generate` check or migration baseline, run `npm run prisma:seed` twice (idempotency check), and verify `/health` + E2E API flows.
+2. **Dependency CVE & OSS license scan:**
+   - `npm audit --omit=dev` (2026-12-20):
+     - `web-deft`: **0 vulnerabilities**.
+     - `backend-deft`: **18 vulnerabilities** (`8 moderate, 8 high, 2 critical`) — notably `node-tar` transitive via `bcrypt@5` (requires planned upgrade to `bcrypt@6.0.0` + regression tests, do not blind `--force`).
+     - `mobile-deft`: **56 vulnerabilities** (`37 moderate, 17 high, 2 critical`) — transitive Expo SDK 53 / Metro / `ws` chain (requires planned Expo SDK upgrade).
+   - `npx license-checker` OSS license audit still pending prior to public commercial launch.
+3. **Production edge & hosting configuration:** Replace `http://localhost:3000` in `web-deft/public/_headers` CSP with the final production API origin, set `VITE_API_URL`, enable Cloudflare WAF rate limiting, TLS termination, and Zero Trust Access on internal endpoints.
+4. **Legal counsel review:** Have licensed counsel review Privacy Policy / Terms text for Vietnam Decree 13/2023/NĐ-CP, Personal Data Protection Law, Decree 52/2013/NĐ-CP (if monetization added), GDPR/CCPA, and SBV fintech scope boundaries.

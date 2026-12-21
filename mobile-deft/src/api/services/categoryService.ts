@@ -4,21 +4,9 @@ import {
   CreateCategoryDto,
   UpdateCategoryDto,
 } from '../../../../shared/types';
-import { apiClient, USE_MOCK } from '../apiClient';
-import { MockServer } from '../mockServer';
+import { apiClient } from '../apiClient';
 
 export async function listCategories(): Promise<Category[]> {
-  if (USE_MOCK) {
-    return MockServer.getCategories().map((c) => ({
-      id: c.id,
-      user_id: 'u-101',
-      name: c.name,
-      icon: c.icon,
-      type: c.type as 'expense' | 'income',
-      created_at: new Date().toISOString(),
-      updated_at: new Date().toISOString(),
-    }));
-  }
   const res = await apiClient.get<Category[]>(API_PATHS.CATEGORIES.BASE);
   return res.data;
 }

@@ -8,11 +8,13 @@ import {
   Param,
   HttpCode,
   HttpStatus,
+  ParseUUIDPipe,
 } from '@nestjs/common';
 import { BudgetPeriodsService } from './budget-periods.service';
 import { BudgetsService } from '../budgets/budgets.service';
 import { CreateBudgetPeriodDto } from './dto/create-budget-period.dto';
 import { UpdateBudgetPeriodDto } from './dto/update-budget-period.dto';
+import { CopyBudgetsDto } from './dto/copy-budgets.dto';
 import { UpsertBudgetDto } from '../budgets/dto/upsert-budget.dto';
 import { CurrentUser } from '../common/decorators/current-user.decorator';
 
@@ -36,7 +38,7 @@ export class BudgetPeriodsController {
   @Get(':id')
   async findOne(
     @CurrentUser('userId') userId: string,
-    @Param('id') id: string,
+    @Param('id', new ParseUUIDPipe({ version: '4' })) id: string,
   ) {
     return this.budgetPeriodsService.findOne(userId, id);
   }
@@ -52,7 +54,7 @@ export class BudgetPeriodsController {
   @Patch(':id')
   async update(
     @CurrentUser('userId') userId: string,
-    @Param('id') id: string,
+    @Param('id', new ParseUUIDPipe({ version: '4' })) id: string,
     @Body() dto: UpdateBudgetPeriodDto,
   ) {
     return this.budgetPeriodsService.update(userId, id, dto);
@@ -62,7 +64,7 @@ export class BudgetPeriodsController {
   @HttpCode(HttpStatus.NO_CONTENT)
   async remove(
     @CurrentUser('userId') userId: string,
-    @Param('id') id: string,
+    @Param('id', new ParseUUIDPipe({ version: '4' })) id: string,
   ) {
     await this.budgetPeriodsService.remove(userId, id);
   }
@@ -70,7 +72,7 @@ export class BudgetPeriodsController {
   @Patch(':id/close')
   async closePeriod(
     @CurrentUser('userId') userId: string,
-    @Param('id') id: string,
+    @Param('id', new ParseUUIDPipe({ version: '4' })) id: string,
   ) {
     return this.budgetPeriodsService.closePeriod(userId, id);
   }
@@ -78,7 +80,7 @@ export class BudgetPeriodsController {
   @Get(':id/budgets')
   async getBudgets(
     @CurrentUser('userId') userId: string,
-    @Param('id') id: string,
+    @Param('id', new ParseUUIDPipe({ version: '4' })) id: string,
   ) {
     return this.budgetPeriodsService.getBudgets(userId, id);
   }
@@ -86,17 +88,34 @@ export class BudgetPeriodsController {
   @Post(':id/budgets')
   async upsertBudget(
     @CurrentUser('userId') userId: string,
-    @Param('id') id: string,
+    @Param('id', new ParseUUIDPipe({ version: '4' })) id: string,
     @Body() dto: UpsertBudgetDto,
   ) {
     return this.budgetsService.upsertBudget(userId, id, dto);
   }
 
+  @Post(':id/copy-budgets')
+  async copyBudgets(
+    @CurrentUser('userId') userId: string,
+    @Param('id', new ParseUUIDPipe({ version: '4' })) id: string,
+    @Body() dto: CopyBudgetsDto,
+  ) {
+    return this.budgetPeriodsService.copyBudgetsFromPeriod(userId, id, dto.source_period_id);
+  }
+
   @Get(':id/summary')
   async getSummary(
     @CurrentUser('userId') userId: string,
-    @Param('id') id: string,
+    @Param('id', new ParseUUIDPipe({ version: '4' })) id: string,
   ) {
     return this.budgetPeriodsService.getSummary(userId, id);
+  }
+
+  @Get(':id/weekly-analytics')
+  async getWeeklyAnalytics(
+    @CurrentUser('userId') userId: string,
+    @Param('id', new ParseUUIDPipe({ version: '4' })) id: string,
+  ) {
+    return this.budgetPeriodsService.getWeeklyAnalytics(userId, id);
   }
 }

@@ -1,28 +1,49 @@
 /**
- * TransactionsScreen — Filter chips, grouped transaction list, FAB.
+ * TransactionsScreen — Working search, category filter (no stale resets), pagination, local dates.
  */
-import React, { useState, useCallback } from 'react';
-import { View, Text, StyleSheet, ScrollView, TouchableOpacity, ActivityIndicator } from 'react-native';
+import React, { useState, useCallback, useRef } from 'react';
+import {
+  View,
+  Text,
+  StyleSheet,
+  ScrollView,
+  TouchableOpacity,
+  ActivityIndicator,
+  TextInput,
+  RefreshControl,
+} from 'react-native';
 import { useFocusEffect } from '@react-navigation/native';
 import { Header } from '../components/Header';
 import { Icon } from '../components/Icon';
-import { FloatingAddButton } from '../components/FloatingAddButton';
-import { COLORS, RADII, formatCurrency } from '../constants/theme';
-import { listTransactions } from '../api/services/transactionService';
+import { RADII, SHADOWS, TABULAR_NUMS, formatCurrency } from '../constants/theme';
+import { useAuth } from '../context/AuthContext';
+import { useTheme } from '../context/ThemeContext';
+import { listTransactionsPaginated } from '../api/services/transactionService';
 import { listCategories } from '../api/services/categoryService';
+import {
+  extractApiErrorMessage,
+  formatLocalIsoDate,
+  todayIsoDate,
+} from '../api/mappers';
 import type { TransactionListItem } from '../api/mappers';
 import type { Category } from '../../../shared/types';
 
+const PAGE_SIZE = 20;
+
 function groupByDate(transactions: TransactionListItem[]): Record<string, TransactionListItem[]> {
   const groups: Record<string, TransactionListItem[]> = {};
-  const today = new Date().toISOString().split('T')[0];
+  const today = todayIsoDate();
   const yesterdayDate = new Date();
   yesterdayDate.setDate(yesterdayDate.getDate() - 1);
-  const yesterday = yesterdayDate.toISOString().split('T')[0];
+  const yesterday = formatLocalIsoDate(yesterdayDate);
 
   for (const tx of transactions) {
     const key =
-      tx.date === today ? 'Hôm nay' : tx.date === yesterday ? 'Hôm qua' : tx.date.split('-').reverse().join('/');
+      tx.date === today
+        ? 'Hôm nay'
+        : tx.date === yesterday
+          ? 'Hôm qua'
+          : tx.date.split('-').reverse().join('/');
     if (!groups[key]) groups[key] = [];
     groups[key].push(tx);
   }
@@ -30,54 +51,251 @@ function groupByDate(transactions: TransactionListItem[]): Record<string, Transa
 }
 
 export const TransactionsScreen = ({ navigation, route }: any) => {
-  const initialCategoryId = route.params?.categoryId as string | undefined;
-  const initialCategoryName = route.params?.categoryName as string | undefined;
+  const { user } = useAuth();
+  const { colors, isDark } = useTheme();
+  const currency = user?.currency || 'VND';
 
   const [transactions, setTransactions] = useState<TransactionListItem[]>([]);
   const [categories, setCategories] = useState<Category[]>([]);
   const [loading, setLoading] = useState(true);
+  const [refreshing, setRefreshing] = useState(false);
+  const [loadingMore, setLoadingMore] = useState(false);
   const [error, setError] = useState('');
-  const [selectedCatId, setSelectedCatId] = useState<string | 'all'>(initialCategoryId || 'all');
 
-  const loadData = useCallback(async () => {
-    setLoading(true);
-    setError('');
-    try {
-      const [txs, cats] = await Promise.all([
-        listTransactions(
-          selectedCatId !== 'all' ? { category_id: selectedCatId, limit: 100 } : { limit: 100 },
-        ),
-        listCategories(),
-      ]);
-      setTransactions(txs);
-      setCategories(cats);
-    } catch {
-      setError('Không tải được danh sách giao dịch.');
-    } finally {
-      setLoading(false);
-    }
-  }, [selectedCatId]);
+  const [selectedCatId, setSelectedCatId] = useState<string | 'all'>('all');
+  const [filterBadgeName, setFilterBadgeName] = useState<string | null>(null);
+  const [searchOpen, setSearchOpen] = useState(false);
+  const [searchInput, setSearchInput] = useState('');
+  const [activeSearch, setActiveSearch] = useState('');
+  const [page, setPage] = useState(1);
+  const [totalPages, setTotalPages] = useState(1);
+
+  const selectedCatRef = useRef(selectedCatId);
+  selectedCatRef.current = selectedCatId;
+  const activeSearchRef = useRef(activeSearch);
+  activeSearchRef.current = activeSearch;
+  const skipNextFocusRef = useRef(false);
+
+  const fetchTransactions = useCallback(
+    async (opts: {
+      catId: string | 'all';
+      search: string;
+      nextPage: number;
+      append?: boolean;
+      isRefresh?: boolean;
+    }) => {
+      if (opts.append) setLoadingMore(true);
+      else if (opts.isRefresh) setRefreshing(true);
+      else setLoading(true);
+      setError('');
+
+      try {
+        const query = {
+          ...(opts.catId !== 'all' ? { category_id: opts.catId } : {}),
+          ...(opts.search.trim() ? { search: opts.search.trim() } : {}),
+          page: opts.nextPage,
+          limit: PAGE_SIZE,
+        };
+
+        const [txPage, cats] = await Promise.all([
+          listTransactionsPaginated(query),
+          opts.append ? Promise.resolve(null) : listCategories(),
+        ]);
+
+        setTransactions((prev) =>
+          opts.append ? [...prev, ...txPage.items] : txPage.items,
+        );
+        setPage(txPage.page);
+        setTotalPages(txPage.totalPages);
+        if (cats) setCategories(cats);
+      } catch (err) {
+        setError(extractApiErrorMessage(err, 'Không tải được danh sách giao dịch.'));
+      } finally {
+        setLoading(false);
+        setRefreshing(false);
+        setLoadingMore(false);
+      }
+    },
+    [],
+  );
 
   useFocusEffect(
     useCallback(() => {
-      if (initialCategoryId) setSelectedCatId(initialCategoryId);
-      loadData();
-    }, [loadData, initialCategoryId]),
+      if (skipNextFocusRef.current) {
+        skipNextFocusRef.current = false;
+        return;
+      }
+
+      const incomingCatId = route.params?.categoryId as string | undefined;
+      const incomingCatName = route.params?.categoryName as string | undefined;
+
+      if (incomingCatId) {
+        selectedCatRef.current = incomingCatId;
+        setSelectedCatId(incomingCatId);
+        setFilterBadgeName(incomingCatName || null);
+        skipNextFocusRef.current = true;
+        navigation.setParams({ categoryId: undefined, categoryName: undefined });
+        fetchTransactions({
+          catId: incomingCatId,
+          search: activeSearchRef.current,
+          nextPage: 1,
+        });
+      } else {
+        fetchTransactions({
+          catId: selectedCatRef.current,
+          search: activeSearchRef.current,
+          nextPage: 1,
+        });
+      }
+    }, [route.params?.categoryId, route.params?.categoryName, navigation, fetchTransactions]),
   );
 
-  const filterChips = [{ id: 'all' as const, name: 'Tất cả' }, ...categories.map((c) => ({ id: c.id, name: c.name }))];
+  const handleSelectChip = (id: string | 'all') => {
+    setSelectedCatId(id);
+    setFilterBadgeName(null);
+    fetchTransactions({ catId: id, search: activeSearch, nextPage: 1 });
+  };
+
+  const handleSearchSubmit = () => {
+    const q = searchInput.trim();
+    setActiveSearch(q);
+    fetchTransactions({ catId: selectedCatId, search: q, nextPage: 1 });
+  };
+
+  const handleClearSearch = () => {
+    setSearchInput('');
+    setActiveSearch('');
+    fetchTransactions({ catId: selectedCatId, search: '', nextPage: 1 });
+  };
+
+  const handleToggleSearch = () => {
+    if (searchOpen && (searchInput || activeSearch)) {
+      handleClearSearch();
+    }
+    setSearchOpen((prev) => !prev);
+  };
+
+  const handleLoadMore = () => {
+    if (loadingMore || page >= totalPages) return;
+    fetchTransactions({
+      catId: selectedCatId,
+      search: activeSearch,
+      nextPage: page + 1,
+      append: true,
+    });
+  };
+
+  const filterChips = [
+    { id: 'all' as const, name: 'Tất cả', icon: 'layers' },
+    ...categories.map((c) => ({ id: c.id, name: c.name, icon: c.icon || 'tag' })),
+  ];
   const grouped = groupByDate(transactions);
+  const totalExpense = transactions
+    .filter((t) => t.type === 'expense')
+    .reduce((sum, t) => sum + Math.abs(t.amount), 0);
+  const totalIncome = transactions
+    .filter((t) => t.type === 'income')
+    .reduce((sum, t) => sum + Math.abs(t.amount), 0);
 
   return (
-    <View style={s.container}>
-      <Header title="Giao dịch" showBack onBackPress={() => navigation.goBack()} showSearch onSearchPress={() => {}} />
+    <View style={[s.container, { backgroundColor: colors.background }]}>
+      <Header
+        title="Giao dịch"
+        showSearch
+        searchActive={searchOpen}
+        onSearchPress={handleToggleSearch}
+        showNotifications
+        onNotificationsPress={() => navigation.navigate('Notifications')}
+      />
 
-      <ScrollView contentContainerStyle={s.scroll} showsVerticalScrollIndicator={false}>
-        {initialCategoryName ? (
-          <Text style={s.filterHint}>Đang lọc: {initialCategoryName}</Text>
+      {searchOpen ? (
+        <View
+          style={[
+            s.searchBarWrap,
+            { backgroundColor: colors.background, borderBottomColor: colors.border },
+          ]}
+        >
+          <View
+            style={[
+              s.searchBar,
+              { backgroundColor: colors.card, borderColor: colors.border },
+            ]}
+          >
+            <Icon name="search" size={16} color={colors.muted} />
+            <TextInput
+              style={[s.searchInput, { color: colors.text }]}
+              value={searchInput}
+              onChangeText={setSearchInput}
+              placeholder="Tìm theo ghi chú hoặc danh mục..."
+              placeholderTextColor={colors.muted}
+              returnKeyType="search"
+              onSubmitEditing={handleSearchSubmit}
+              autoFocus
+              accessibilityLabel="Ô tìm kiếm giao dịch"
+            />
+            {searchInput ? (
+              <TouchableOpacity
+                onPress={handleClearSearch}
+                hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+                accessibilityRole="button"
+                accessibilityLabel="Xoá từ khoá tìm kiếm"
+              >
+                <Icon name="x" size={16} color={colors.muted} />
+              </TouchableOpacity>
+            ) : null}
+          </View>
+          <TouchableOpacity
+            style={[s.searchBtn, { backgroundColor: colors.primary }]}
+            onPress={handleSearchSubmit}
+            accessibilityRole="button"
+            accessibilityLabel="Thực hiện tìm kiếm"
+          >
+            <Text style={s.searchBtnText}>Tìm</Text>
+          </TouchableOpacity>
+        </View>
+      ) : null}
+
+      <ScrollView
+        contentContainerStyle={s.scroll}
+        showsVerticalScrollIndicator={false}
+        refreshControl={
+          <RefreshControl
+            refreshing={refreshing}
+            onRefresh={() =>
+              fetchTransactions({
+                catId: selectedCatId,
+                search: activeSearch,
+                nextPage: 1,
+                isRefresh: true,
+              })
+            }
+            tintColor={colors.primary}
+            colors={[colors.primary]}
+          />
+        }
+      >
+        {filterBadgeName && selectedCatId !== 'all' ? (
+          <View style={s.filterBanner}>
+            <Text style={[s.filterHint, { color: colors.primaryText }]}>
+              Đang lọc: {filterBadgeName}
+            </Text>
+            <TouchableOpacity
+              onPress={() => handleSelectChip('all')}
+              accessibilityRole="button"
+              accessibilityLabel="Xoá bộ lọc danh mục"
+            >
+              <Text style={[s.clearFilter, { color: colors.muted }]}>Xoá lọc</Text>
+            </TouchableOpacity>
+          </View>
         ) : null}
 
-        <View style={s.filterCard}>
+        <View
+          style={[
+            s.filterCard,
+            !isDark && SHADOWS.card,
+            { backgroundColor: colors.card, borderColor: colors.border },
+          ]}
+        >
           <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8 }}>
             {filterChips.map((cat) => {
               const active = selectedCatId === cat.id;
@@ -85,30 +303,149 @@ export const TransactionsScreen = ({ navigation, route }: any) => {
                 <TouchableOpacity
                   key={cat.id}
                   activeOpacity={0.8}
-                  style={[s.chip, active && s.activeChip]}
-                  onPress={() => setSelectedCatId(cat.id)}
+                  style={[
+                    s.chip,
+                    {
+                      backgroundColor: active ? colors.primary : colors.subtle,
+                      borderColor: active ? colors.primary : colors.border,
+                    },
+                  ]}
+                  onPress={() => handleSelectChip(cat.id)}
+                  accessibilityRole="button"
+                  accessibilityState={{ selected: active }}
                 >
-                  <Text style={[s.chipText, active && s.activeChipText]}>{cat.name}</Text>
+                  <Icon
+                    name={cat.icon}
+                    size={13}
+                    color={active ? '#FFFFFF' : colors.textSecondary}
+                  />
+                  <Text
+                    style={[
+                      s.chipText,
+                      { color: active ? '#FFFFFF' : colors.textSecondary },
+                    ]}
+                  >
+                    {cat.name}
+                  </Text>
                 </TouchableOpacity>
               );
             })}
           </ScrollView>
         </View>
 
-        {error ? <Text style={s.errorText}>{error}</Text> : null}
+        {!loading && transactions.length > 0 ? (
+          <View style={s.summaryRow}>
+            <View
+              style={[
+                s.summaryTile,
+                !isDark && SHADOWS.card,
+                { backgroundColor: colors.card, borderColor: colors.border },
+              ]}
+            >
+              <View style={[s.summaryIcon, { backgroundColor: colors.expenseBg }]}>
+                <Icon name="arrow-up-right" size={14} color={colors.overBudget} />
+              </View>
+              <View style={{ flex: 1 }}>
+                <Text style={[s.summaryLabel, { color: colors.muted }]}>Tổng chi</Text>
+                <Text
+                  style={[s.summaryValue, TABULAR_NUMS, { color: colors.overBudget }]}
+                  numberOfLines={1}
+                >
+                  -{formatCurrency(totalExpense, currency)}
+                </Text>
+              </View>
+            </View>
+            <View
+              style={[
+                s.summaryTile,
+                !isDark && SHADOWS.card,
+                { backgroundColor: colors.card, borderColor: colors.border },
+              ]}
+            >
+              <View style={[s.summaryIcon, { backgroundColor: colors.incomeBg }]}>
+                <Icon name="arrow-down-left" size={14} color={colors.incomeText} />
+              </View>
+              <View style={{ flex: 1 }}>
+                <Text style={[s.summaryLabel, { color: colors.muted }]}>Tổng thu</Text>
+                <Text
+                  style={[s.summaryValue, TABULAR_NUMS, { color: colors.incomeText }]}
+                  numberOfLines={1}
+                >
+                  +{formatCurrency(totalIncome, currency)}
+                </Text>
+              </View>
+            </View>
+          </View>
+        ) : null}
 
-        {loading ? (
-          <ActivityIndicator size="large" color={COLORS.primary} style={{ marginTop: 20 }} />
+        {error ? (
+          <View
+            style={[
+              s.errorBox,
+              { backgroundColor: colors.expenseBg, borderColor: colors.expenseBorder },
+            ]}
+          >
+            <Icon name="alert-circle" size={18} color={colors.overBudget} />
+            <Text style={[s.errorText, { color: colors.expenseText }]}>{error}</Text>
+            <TouchableOpacity
+              style={[s.retryBtn, { backgroundColor: colors.overBudget }]}
+              onPress={() =>
+                fetchTransactions({ catId: selectedCatId, search: activeSearch, nextPage: 1 })
+              }
+              accessibilityRole="button"
+            >
+              <Text style={s.retryText}>Thử lại</Text>
+            </TouchableOpacity>
+          </View>
+        ) : null}
+
+        {loading && transactions.length === 0 ? (
+          <ActivityIndicator size="large" color={colors.primary} style={{ marginTop: 24 }} />
         ) : transactions.length === 0 ? (
-          <Text style={s.emptyText}>Chưa có giao dịch nào.</Text>
+          <View style={[s.emptyCard, { backgroundColor: colors.card, borderColor: colors.border }]}>
+            <Icon name="folder-open" size={26} color={colors.muted} />
+            <Text style={[s.emptyText, { color: colors.muted }]}>
+              {activeSearch
+                ? 'Không tìm thấy giao dịch phù hợp.'
+                : 'Chưa có giao dịch nào.'}
+            </Text>
+          </View>
         ) : (
-          Object.entries(grouped).map(([label, txList]) => (
-            <TxGroup key={label} label={label} txList={txList} navigation={navigation} onDeleted={loadData} />
-          ))
+          <>
+            {Object.entries(grouped).map(([label, txList]) => (
+              <TxGroup
+                key={label}
+                label={label}
+                txList={txList}
+                currency={currency}
+                navigation={navigation}
+              />
+            ))}
+
+            {page < totalPages ? (
+              <TouchableOpacity
+                style={[
+                  s.loadMoreBtn,
+                  !isDark && SHADOWS.card,
+                  { backgroundColor: colors.card, borderColor: colors.border },
+                ]}
+                onPress={handleLoadMore}
+                disabled={loadingMore}
+                accessibilityRole="button"
+                accessibilityLabel="Tải thêm giao dịch"
+              >
+                {loadingMore ? (
+                  <ActivityIndicator color={colors.primary} size="small" />
+                ) : (
+                  <Text style={[s.loadMoreText, { color: colors.primaryText }]}>
+                    Tải thêm giao dịch ({page}/{totalPages})
+                  </Text>
+                )}
+              </TouchableOpacity>
+            ) : null}
+          </>
         )}
       </ScrollView>
-
-      <FloatingAddButton onPress={() => navigation.navigate('AddEditTransaction')} />
     </View>
   );
 };
@@ -116,40 +453,83 @@ export const TransactionsScreen = ({ navigation, route }: any) => {
 function TxGroup({
   label,
   txList,
+  currency,
   navigation,
 }: {
   label: string;
   txList: TransactionListItem[];
+  currency: string;
   navigation: any;
-  onDeleted: () => void;
 }) {
+  const { colors, isDark } = useTheme();
   const total = txList.reduce((sum, t) => sum + t.amount, 0);
+
   return (
-    <View style={{ marginBottom: 20 }}>
+    <View style={{ marginBottom: 18 }}>
       <View style={s.groupHeader}>
-        <Text style={s.groupTitle}>{label}</Text>
-        <Text style={[s.groupTotal, total < 0 ? s.expenseText : s.incomeText]}>{formatCurrency(total)}</Text>
+        <Text style={[s.groupTitle, { color: colors.text }]}>{label}</Text>
+        <Text
+          style={[
+            s.groupTotal,
+            TABULAR_NUMS,
+            { color: total < 0 ? colors.overBudget : colors.incomeText },
+          ]}
+        >
+          {formatCurrency(total, currency)}
+        </Text>
       </View>
-      <View style={s.txGroupCard}>
+      <View
+        style={[
+          s.txGroupCard,
+          !isDark && SHADOWS.card,
+          { backgroundColor: colors.card, borderColor: colors.border },
+        ]}
+      >
         {txList.map((tx, i) => (
           <TouchableOpacity
             key={tx.id}
-            style={[s.txRow, i < txList.length - 1 && s.borderBottom]}
+            style={[
+              s.txRow,
+              i < txList.length - 1 && {
+                borderBottomWidth: StyleSheet.hairlineWidth,
+                borderBottomColor: colors.border,
+              },
+            ]}
             onPress={() => navigation.navigate('AddEditTransaction', { transaction: tx })}
+            accessibilityRole="button"
+            accessibilityLabel={`${tx.note || tx.categoryName}, ${formatCurrency(tx.amount, currency)}`}
           >
-            <View style={[s.txIcon, tx.type === 'income' && { backgroundColor: '#EAFBEE' }]}>
+            <View
+              style={[
+                s.txIcon,
+                {
+                  backgroundColor:
+                    tx.type === 'income' ? colors.incomeBg : colors.primarySoftBg,
+                },
+              ]}
+            >
               <Icon
                 name={tx.categoryIcon || 'tag'}
                 size={18}
-                color={tx.type === 'income' ? COLORS.safe : COLORS.primary}
+                color={tx.type === 'income' ? colors.incomeText : colors.primaryText}
               />
             </View>
-            <View style={{ flex: 1 }}>
-              <Text style={s.txNote}>{tx.note || tx.categoryName}</Text>
-              <Text style={s.txMeta}>{tx.categoryName}</Text>
+            <View style={{ flex: 1, marginRight: 8 }}>
+              <Text style={[s.txNote, { color: colors.text }]} numberOfLines={1}>
+                {tx.note || tx.categoryName}
+              </Text>
+              <Text style={[s.txMeta, { color: colors.muted }]} numberOfLines={1}>
+                {tx.categoryName}
+              </Text>
             </View>
-            <Text style={[s.txAmount, tx.type === 'expense' ? s.expenseText : s.incomeText]}>
-              {formatCurrency(tx.amount)}
+            <Text
+              style={[
+                s.txAmount,
+                TABULAR_NUMS,
+                { color: tx.type === 'expense' ? colors.overBudget : colors.incomeText },
+              ]}
+            >
+              {formatCurrency(tx.amount, currency)}
             </Text>
           </TouchableOpacity>
         ))}
@@ -159,27 +539,96 @@ function TxGroup({
 }
 
 const s = StyleSheet.create({
-  container: { flex: 1, backgroundColor: COLORS.background },
-  scroll: { padding: 16, paddingBottom: 90 },
-  filterHint: { fontSize: 13, color: COLORS.primary, fontWeight: '600', marginBottom: 8 },
+  container: { flex: 1 },
+  searchBarWrap: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    paddingHorizontal: 16,
+    paddingVertical: 10,
+    borderBottomWidth: StyleSheet.hairlineWidth,
+  },
+  searchBar: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    borderWidth: 1,
+    borderRadius: RADII.input,
+    paddingHorizontal: 12,
+    height: 40,
+    gap: 8,
+  },
+  searchInput: { flex: 1, fontSize: 14, padding: 0 },
+  searchBtn: {
+    height: 40,
+    paddingHorizontal: 14,
+    borderRadius: RADII.input,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  searchBtnText: { color: '#FFFFFF', fontSize: 13, fontWeight: '700' },
+  scroll: { padding: 16, paddingBottom: 96 },
+  filterBanner: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    marginBottom: 8,
+    paddingHorizontal: 2,
+  },
+  filterHint: { fontSize: 13, fontWeight: '600' },
+  clearFilter: { fontSize: 12, fontWeight: '600', textDecorationLine: 'underline' },
   filterCard: {
-    backgroundColor: COLORS.card,
     borderRadius: RADII.card,
-    padding: 16,
-    marginBottom: 20,
-    elevation: 2,
+    borderWidth: 1,
+    padding: 12,
+    marginBottom: 12,
   },
   chip: {
-    paddingHorizontal: 16,
-    paddingVertical: 8,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    paddingHorizontal: 13,
+    paddingVertical: 7,
     borderRadius: RADII.pill,
-    backgroundColor: '#F3F5FA',
     borderWidth: 1,
-    borderColor: COLORS.border,
   },
-  activeChip: { backgroundColor: COLORS.primary, borderColor: COLORS.primary },
-  chipText: { fontSize: 13, fontWeight: '600', color: COLORS.text },
-  activeChipText: { color: '#FFF' },
+  chipText: { fontSize: 13, fontWeight: '600' },
+  summaryRow: {
+    flexDirection: 'row',
+    gap: 10,
+    marginBottom: 16,
+  },
+  summaryTile: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    borderRadius: RADII.card,
+    borderWidth: 1,
+    paddingHorizontal: 12,
+    paddingVertical: 11,
+  },
+  summaryIcon: {
+    width: 32,
+    height: 32,
+    borderRadius: 10,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  summaryLabel: { fontSize: 11, marginBottom: 1 },
+  summaryValue: { fontSize: 13, fontWeight: '800' },
+  errorBox: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    borderWidth: 1,
+    borderRadius: RADII.button,
+    padding: 12,
+    marginBottom: 14,
+  },
+  errorText: { flex: 1, fontSize: 13 },
+  retryBtn: { paddingHorizontal: 12, paddingVertical: 6, borderRadius: 8 },
+  retryText: { color: '#FFFFFF', fontSize: 12, fontWeight: '700' },
   groupHeader: {
     flexDirection: 'row',
     justifyContent: 'space-between',
@@ -187,30 +636,39 @@ const s = StyleSheet.create({
     marginBottom: 8,
     paddingHorizontal: 4,
   },
-  groupTitle: { fontSize: 15, fontWeight: '700', color: COLORS.text },
+  groupTitle: { fontSize: 14, fontWeight: '700' },
   groupTotal: { fontSize: 13, fontWeight: '700' },
   txGroupCard: {
-    backgroundColor: COLORS.card,
     borderRadius: RADII.card,
-    paddingHorizontal: 16,
-    elevation: 2,
+    borderWidth: 1,
+    paddingHorizontal: 14,
   },
-  txRow: { flexDirection: 'row', alignItems: 'center', paddingVertical: 14 },
-  borderBottom: { borderBottomWidth: 1, borderBottomColor: COLORS.border },
+  txRow: { flexDirection: 'row', alignItems: 'center', paddingVertical: 13 },
   txIcon: {
-    width: 40,
-    height: 40,
-    borderRadius: 20,
-    backgroundColor: '#FFF5EB',
+    width: 38,
+    height: 38,
+    borderRadius: 12,
     alignItems: 'center',
     justifyContent: 'center',
     marginRight: 12,
   },
-  txNote: { fontSize: 15, fontWeight: '700', color: COLORS.text, marginBottom: 2 },
-  txMeta: { fontSize: 12, color: COLORS.muted },
-  txAmount: { fontSize: 15, fontWeight: '700' },
-  expenseText: { color: COLORS.overBudget },
-  incomeText: { color: COLORS.safe },
-  emptyText: { textAlign: 'center', color: COLORS.muted, marginTop: 24, fontSize: 14 },
-  errorText: { color: COLORS.overBudget, marginBottom: 12, fontSize: 13 },
+  txNote: { fontSize: 14, fontWeight: '700', marginBottom: 2 },
+  txMeta: { fontSize: 12 },
+  txAmount: { fontSize: 14, fontWeight: '700' },
+  emptyCard: {
+    borderRadius: RADII.card,
+    borderWidth: 1,
+    padding: 28,
+    alignItems: 'center',
+    gap: 8,
+  },
+  emptyText: { textAlign: 'center', fontSize: 14 },
+  loadMoreBtn: {
+    borderWidth: 1,
+    borderRadius: RADII.button,
+    paddingVertical: 12,
+    alignItems: 'center',
+    marginTop: 4,
+  },
+  loadMoreText: { fontSize: 13, fontWeight: '700' },
 });

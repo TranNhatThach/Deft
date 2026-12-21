@@ -8,6 +8,7 @@ import {
   Body,
   HttpCode,
   HttpStatus,
+  ParseUUIDPipe,
 } from '@nestjs/common';
 import { BudgetsService } from './budgets.service';
 import { UpdateBudgetDto } from './dto/update-budget.dto';
@@ -21,7 +22,7 @@ export class BudgetsController {
   @Get(':id')
   async findOne(
     @CurrentUser('userId') userId: string,
-    @Param('id') id: string,
+    @Param('id', new ParseUUIDPipe({ version: '4' })) id: string,
   ) {
     return this.budgetsService.findOne(userId, id);
   }
@@ -37,7 +38,7 @@ export class BudgetsController {
   @Patch(':id')
   async updateBudget(
     @CurrentUser('userId') userId: string,
-    @Param('id') id: string,
+    @Param('id', new ParseUUIDPipe({ version: '4' })) id: string,
     @Body() dto: UpdateBudgetDto,
   ) {
     return this.budgetsService.updateBudget(userId, id, dto);
@@ -47,7 +48,7 @@ export class BudgetsController {
   @HttpCode(HttpStatus.NO_CONTENT)
   async remove(
     @CurrentUser('userId') userId: string,
-    @Param('id') id: string,
+    @Param('id', new ParseUUIDPipe({ version: '4' })) id: string,
   ) {
     await this.budgetsService.remove(userId, id);
   }

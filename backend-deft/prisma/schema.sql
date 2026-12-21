@@ -43,6 +43,13 @@ EXCEPTION
     WHEN duplicate_object THEN null;
 END $$;
 
+-- Tần suất giao dịch định kỳ
+DO $$ BEGIN
+    CREATE TYPE recurring_frequency AS ENUM ('daily', 'weekly', 'monthly');
+EXCEPTION
+    WHEN duplicate_object THEN null;
+END $$;
+
 -- Loại thông báo hệ thống
 DO $$ BEGIN
     CREATE TYPE notification_type AS ENUM (
@@ -60,13 +67,17 @@ END $$;
 
 -- 3.1 Bảng Người dùng (users)
 CREATE TABLE IF NOT EXISTS users (
-    id            UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
-    email         VARCHAR(255) NOT NULL UNIQUE,
-    password_hash VARCHAR(255) NOT NULL,
-    display_name  VARCHAR(255) NOT NULL,
-    currency      VARCHAR(10)  NOT NULL DEFAULT 'VND',
-    created_at    TIMESTAMPTZ  NOT NULL DEFAULT CURRENT_TIMESTAMP,
-    updated_at    TIMESTAMPTZ  NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    id                     UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
+    email                  VARCHAR(255) NOT NULL UNIQUE,
+    password_hash          VARCHAR(255) NOT NULL,
+    display_name           VARCHAR(255) NOT NULL,
+    currency               VARCHAR(10)  NOT NULL DEFAULT 'VND',
+    notifications_enabled  BOOLEAN      NOT NULL DEFAULT TRUE,
+    ui_preferences         JSONB        NULL,
+    consent_accepted_at    TIMESTAMPTZ  NULL,
+    privacy_policy_version VARCHAR(32)  NULL,
+    created_at             TIMESTAMPTZ  NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    updated_at             TIMESTAMPTZ  NOT NULL DEFAULT CURRENT_TIMESTAMP,
 
     -- Ràng buộc kiểm tra định dạng email và độ dài đơn vị tiền tệ
     CONSTRAINT chk_users_email_format 
@@ -193,6 +204,7 @@ CREATE TABLE IF NOT EXISTS transactions (
     amount           DECIMAL(14, 2) NOT NULL,
     type             transaction_type NOT NULL,
     note             VARCHAR(500) NULL,
+    receipt_image    TEXT NULL,
     transaction_date TIMESTAMPTZ NOT NULL,
     created_at       TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
     updated_at       TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
@@ -214,7 +226,17 @@ CREATE TABLE IF NOT EXISTS transactions (
 
     -- Ràng buộc tài chính chuẩn mực: Số tiền giao dịch luôn phải lớn hơn 0
     CONSTRAINT chk_transactions_amount_positive 
-        CHECK (amount > 0.00)
+        CHECK (amount > 0.00),
+
+    -- Chỉ chấp nhận ảnh biên lai data URI an toàn và giới hạn dung lượng
+    CONSTRAINT chk_transactions_receipt_safe
+        CHECK (
+            receipt_image IS NULL
+            OR (
+                char_length(receipt_image) <= 350000
+                AND receipt_image ~ '^data:image/(jpeg|png|webp);base64,'
+            )
+        )
 );
 
 COMMENT ON TABLE transactions IS 'Sổ cái ghi nhận chi tiết từng khoản thu nhập hoặc chi tiêu thực tế';
@@ -258,16 +280,95 @@ CREATE TABLE IF NOT EXISTS alert_logs (
         REFERENCES categories(id) 
         ON DELETE CASCADE,
 
-    -- Đảm bảo không bao giờ gửi thông báo trùng lặp cho cùng một mốc trong kỳ
-    CONSTRAINT uq_alert_period_category_threshold 
-        UNIQUE (budget_period_id, category_id, threshold),
-
     -- Các mốc cảnh báo tiêu chuẩn được công nhận
     CONSTRAINT chk_alert_threshold_valid
         CHECK (threshold IN (50, 70, 80, 100))
 );
 
+-- Đảm bảo không bao giờ gửi trùng lặp cảnh báo (kể cả khi category_id IS NULL)
+CREATE UNIQUE INDEX IF NOT EXISTS uq_alert_period_category_threshold_nn
+    ON alert_logs (budget_period_id, category_id, threshold)
+    WHERE category_id IS NOT NULL;
+CREATE UNIQUE INDEX IF NOT EXISTS uq_alert_period_total_threshold_null
+    ON alert_logs (budget_period_id, threshold)
+    WHERE category_id IS NULL;
+
 COMMENT ON TABLE alert_logs IS 'Nhật ký đánh dấu các mốc cảnh báo đã gửi nhằm triệt tiêu trùng lặp';
+
+
+-- 3.9 Bảng Mục tiêu tiết kiệm (savings_goals)
+CREATE TABLE IF NOT EXISTS savings_goals (
+    id            UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
+    user_id       UUID NOT NULL,
+    name          VARCHAR(255) NOT NULL,
+    target_amount DECIMAL(14, 2) NOT NULL,
+    saved_amount  DECIMAL(14, 2) NOT NULL DEFAULT 0.00,
+    deadline      DATE NULL,
+    created_at    TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    updated_at    TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
+
+    CONSTRAINT fk_savings_goals_user
+        FOREIGN KEY (user_id)
+        REFERENCES users(id)
+        ON DELETE CASCADE,
+
+    CONSTRAINT chk_savings_goals_target_positive
+        CHECK (target_amount > 0.00),
+    CONSTRAINT chk_savings_goals_saved_non_negative
+        CHECK (saved_amount >= 0.00)
+);
+
+COMMENT ON TABLE savings_goals IS 'Quản lý mục tiêu tiết kiệm dài hạn và số tiền đã tích lũy';
+
+
+-- 3.10 Bảng Token đặt lại mật khẩu (password_reset_tokens)
+CREATE TABLE IF NOT EXISTS password_reset_tokens (
+    id         UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
+    user_id    UUID NOT NULL,
+    token_hash VARCHAR(255) NOT NULL UNIQUE,
+    expires_at TIMESTAMPTZ NOT NULL,
+    used_at    TIMESTAMPTZ NULL,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
+
+    CONSTRAINT fk_password_reset_tokens_user
+        FOREIGN KEY (user_id)
+        REFERENCES users(id)
+        ON DELETE CASCADE
+);
+
+COMMENT ON TABLE password_reset_tokens IS 'Lưu trữ SHA-256 hash của token đặt lại mật khẩu dùng 1 lần';
+
+
+-- 3.11 Bảng Giao dịch lặp lại / Hóa đơn định kỳ (recurring_transactions)
+CREATE TABLE IF NOT EXISTS recurring_transactions (
+    id              UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
+    user_id         UUID NOT NULL,
+    category_id     UUID NOT NULL,
+    amount          DECIMAL(14, 2) NOT NULL,
+    type            transaction_type NOT NULL,
+    note            VARCHAR(500) NULL,
+    frequency       recurring_frequency NOT NULL DEFAULT 'monthly',
+    next_due_date   DATE NOT NULL,
+    is_active       BOOLEAN NOT NULL DEFAULT TRUE,
+    last_applied_at TIMESTAMPTZ NULL,
+    created_at      TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    updated_at      TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
+
+    CONSTRAINT fk_recurring_transactions_user
+        FOREIGN KEY (user_id)
+        REFERENCES users(id)
+        ON DELETE CASCADE,
+
+    CONSTRAINT fk_recurring_transactions_category
+        FOREIGN KEY (category_id)
+        REFERENCES categories(id)
+        ON DELETE RESTRICT,
+
+    CONSTRAINT chk_recurring_amount_positive
+        CHECK (amount > 0.00)
+);
+
+COMMENT ON TABLE recurring_transactions IS 'Lịch thu/chi định kỳ (tiền trọ, mạng, trợ cấp, đăng ký hàng tháng)';
 
 
 -- ------------------------------------------------------------------------------
@@ -298,10 +399,19 @@ CREATE INDEX IF NOT EXISTS idx_budget_periods_user_open
     ON budget_periods(user_id) 
     WHERE status = 'open';
 
--- 4.6 Partial Index: Tra cứu Refresh Token còn hiệu lực
+-- 4.6 Partial Index: Tra cứu Refresh Token còn hiệu lực theo token_hash
 CREATE INDEX IF NOT EXISTS idx_refresh_tokens_active 
-    ON refresh_tokens(user_id, token_hash) 
+    ON refresh_tokens(token_hash) 
     WHERE revoked_at IS NULL;
+
+CREATE INDEX IF NOT EXISTS idx_refresh_tokens_user_revoked
+    ON refresh_tokens(user_id, revoked_at);
+
+CREATE INDEX IF NOT EXISTS idx_password_reset_tokens_user_used
+    ON password_reset_tokens(user_id, used_at);
+
+CREATE INDEX IF NOT EXISTS idx_recurring_transactions_user_active_due
+    ON recurring_transactions(user_id, is_active, next_due_date);
 
 -- 4.7 Index tra cứu phân bổ danh mục trong kỳ
 CREATE INDEX IF NOT EXISTS idx_budgets_period_category 
@@ -310,6 +420,10 @@ CREATE INDEX IF NOT EXISTS idx_budgets_period_category
 -- 4.8 Index phân loại danh mục người dùng
 CREATE INDEX IF NOT EXISTS idx_categories_user_type 
     ON categories(user_id, type);
+
+-- 4.9 Index mục tiêu tiết kiệm của người dùng
+CREATE INDEX IF NOT EXISTS idx_savings_goals_user_created
+    ON savings_goals(user_id, created_at DESC);
 
 
 -- ------------------------------------------------------------------------------
@@ -349,6 +463,16 @@ CREATE TRIGGER trg_budgets_updated_at
 DROP TRIGGER IF EXISTS trg_transactions_updated_at ON transactions;
 CREATE TRIGGER trg_transactions_updated_at
     BEFORE UPDATE ON transactions
+    FOR EACH ROW EXECUTE FUNCTION fn_auto_update_timestamp();
+
+DROP TRIGGER IF EXISTS trg_savings_goals_updated_at ON savings_goals;
+CREATE TRIGGER trg_savings_goals_updated_at
+    BEFORE UPDATE ON savings_goals
+    FOR EACH ROW EXECUTE FUNCTION fn_auto_update_timestamp();
+
+DROP TRIGGER IF EXISTS trg_recurring_transactions_updated_at ON recurring_transactions;
+CREATE TRIGGER trg_recurring_transactions_updated_at
+    BEFORE UPDATE ON recurring_transactions
     FOR EACH ROW EXECUTE FUNCTION fn_auto_update_timestamp();
 
 
@@ -632,26 +756,74 @@ COMMENT ON FUNCTION fn_audit_budget_thresholds(UUID) IS 'Thủ tục tự độn
 -- (Khi ứng dụng cấu hình SET LOCAL app.current_user_id = '...')
 
 ALTER TABLE categories ENABLE ROW LEVEL SECURITY;
+ALTER TABLE categories FORCE ROW LEVEL SECURITY;
 ALTER TABLE budget_periods ENABLE ROW LEVEL SECURITY;
+ALTER TABLE budget_periods FORCE ROW LEVEL SECURITY;
 ALTER TABLE budgets ENABLE ROW LEVEL SECURITY;
+ALTER TABLE budgets FORCE ROW LEVEL SECURITY;
 ALTER TABLE transactions ENABLE ROW LEVEL SECURITY;
+ALTER TABLE transactions FORCE ROW LEVEL SECURITY;
 ALTER TABLE notifications ENABLE ROW LEVEL SECURITY;
+ALTER TABLE notifications FORCE ROW LEVEL SECURITY;
+ALTER TABLE savings_goals ENABLE ROW LEVEL SECURITY;
+ALTER TABLE savings_goals FORCE ROW LEVEL SECURITY;
+ALTER TABLE recurring_transactions ENABLE ROW LEVEL SECURITY;
+ALTER TABLE recurring_transactions FORCE ROW LEVEL SECURITY;
 
--- Ví dụ Policy cô lập: Người dùng chỉ thấy dữ liệu của chính mình
+-- Policy cô lập dữ liệu cấp người dùng cho TOÀN BỘ 6 bảng người dùng
 DROP POLICY IF EXISTS p_user_isolation_categories ON categories;
 CREATE POLICY p_user_isolation_categories ON categories
     FOR ALL
-    USING (user_id = NULLIF(current_setting('app.current_user_id', true), '')::UUID);
+    USING (user_id = NULLIF(current_setting('app.current_user_id', true), '')::UUID)
+    WITH CHECK (user_id = NULLIF(current_setting('app.current_user_id', true), '')::UUID);
+
+DROP POLICY IF EXISTS p_user_isolation_budget_periods ON budget_periods;
+CREATE POLICY p_user_isolation_budget_periods ON budget_periods
+    FOR ALL
+    USING (user_id = NULLIF(current_setting('app.current_user_id', true), '')::UUID)
+    WITH CHECK (user_id = NULLIF(current_setting('app.current_user_id', true), '')::UUID);
+
+DROP POLICY IF EXISTS p_user_isolation_budgets ON budgets;
+CREATE POLICY p_user_isolation_budgets ON budgets
+    FOR ALL
+    USING (
+        EXISTS (
+            SELECT 1 FROM budget_periods bp
+            WHERE bp.id = budgets.budget_period_id
+              AND bp.user_id = NULLIF(current_setting('app.current_user_id', true), '')::UUID
+        )
+    )
+    WITH CHECK (
+        EXISTS (
+            SELECT 1 FROM budget_periods bp
+            WHERE bp.id = budgets.budget_period_id
+              AND bp.user_id = NULLIF(current_setting('app.current_user_id', true), '')::UUID
+        )
+    );
 
 DROP POLICY IF EXISTS p_user_isolation_transactions ON transactions;
 CREATE POLICY p_user_isolation_transactions ON transactions
     FOR ALL
-    USING (user_id = NULLIF(current_setting('app.current_user_id', true), '')::UUID);
+    USING (user_id = NULLIF(current_setting('app.current_user_id', true), '')::UUID)
+    WITH CHECK (user_id = NULLIF(current_setting('app.current_user_id', true), '')::UUID);
 
 DROP POLICY IF EXISTS p_user_isolation_notifications ON notifications;
 CREATE POLICY p_user_isolation_notifications ON notifications
     FOR ALL
-    USING (user_id = NULLIF(current_setting('app.current_user_id', true), '')::UUID);
+    USING (user_id = NULLIF(current_setting('app.current_user_id', true), '')::UUID)
+    WITH CHECK (user_id = NULLIF(current_setting('app.current_user_id', true), '')::UUID);
+
+DROP POLICY IF EXISTS p_user_isolation_savings_goals ON savings_goals;
+CREATE POLICY p_user_isolation_savings_goals ON savings_goals
+    FOR ALL
+    USING (user_id = NULLIF(current_setting('app.current_user_id', true), '')::UUID)
+    WITH CHECK (user_id = NULLIF(current_setting('app.current_user_id', true), '')::UUID);
+
+DROP POLICY IF EXISTS p_user_isolation_recurring_transactions ON recurring_transactions;
+CREATE POLICY p_user_isolation_recurring_transactions ON recurring_transactions
+    FOR ALL
+    USING (user_id = NULLIF(current_setting('app.current_user_id', true), '')::UUID)
+    WITH CHECK (user_id = NULLIF(current_setting('app.current_user_id', true), '')::UUID);
 
 -- ==============================================================================
 -- KẾT THÚC DDL SCRIPT - DEFT ENTERPRISE DATABASE SCHEMA 2.0

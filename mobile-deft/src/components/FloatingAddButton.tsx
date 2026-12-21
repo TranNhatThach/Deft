@@ -1,19 +1,55 @@
 /**
- * FloatingAddButton — FAB for adding new transactions.
+ * FloatingAddButton — Accessible FAB for adding new transactions.
  */
 import React from 'react';
 import { TouchableOpacity, StyleSheet } from 'react-native';
 import { Icon } from './Icon';
-import { COLORS } from '../constants/theme';
+import { useTheme } from '../context/ThemeContext';
 
-interface FloatingAddButtonProps { onPress: () => void; }
+interface FloatingAddButtonProps {
+  onPress: () => void;
+  accessibilityLabel?: string;
+}
 
-export const FloatingAddButton: React.FC<FloatingAddButtonProps> = ({ onPress }) => (
-  <TouchableOpacity activeOpacity={0.85} style={s.fab} onPress={onPress}>
-    <Icon name="plus" size={26} color="#FFF" />
-  </TouchableOpacity>
-);
+export const FloatingAddButton: React.FC<FloatingAddButtonProps> = ({
+  onPress,
+  accessibilityLabel = 'Thêm giao dịch mới',
+}) => {
+  const { colors } = useTheme();
+  return (
+    <TouchableOpacity
+      activeOpacity={0.85}
+      style={[
+        s.fab,
+        {
+          backgroundColor: colors.primary,
+          shadowColor: colors.primary,
+        },
+      ]}
+      onPress={onPress}
+      accessibilityRole="button"
+      accessibilityLabel={accessibilityLabel}
+      hitSlop={{ top: 6, bottom: 6, left: 6, right: 6 }}
+    >
+      <Icon name="plus" size={24} color="#FFFFFF" strokeWidth={2.2} />
+    </TouchableOpacity>
+  );
+};
 
 const s = StyleSheet.create({
-  fab: { position: 'absolute', bottom: 24, right: 20, width: 54, height: 54, borderRadius: 16, backgroundColor: COLORS.primary, alignItems: 'center', justifyContent: 'center', shadowColor: COLORS.primary, shadowOffset: { width: 0, height: 6 }, shadowOpacity: 0.35, shadowRadius: 12, elevation: 8, zIndex: 90 },
+  fab: {
+    position: 'absolute',
+    bottom: 20,
+    right: 20,
+    width: 54,
+    height: 54,
+    borderRadius: 16,
+    alignItems: 'center',
+    justifyContent: 'center',
+    shadowOffset: { width: 0, height: 6 },
+    shadowOpacity: 0.3,
+    shadowRadius: 10,
+    elevation: 8,
+    zIndex: 90,
+  },
 });

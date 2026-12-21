@@ -1,25 +1,27 @@
-import { API_PATHS, Notification, PaginatedResponse } from '../../../../shared/types';
-import { apiClient, USE_MOCK } from '../apiClient';
-import { MockServer } from '../mockServer';
+import {
+  API_PATHS,
+  PaginatedNotificationsResponse,
+  QueryNotificationsDto,
+} from '../../../../shared/types';
+import { apiClient } from '../apiClient';
 import { mapNotification, NotificationListItem } from '../mappers';
 
-export async function listNotifications(): Promise<{
+export async function listNotifications(query: QueryNotificationsDto = {}): Promise<{
   items: NotificationListItem[];
   unreadCount: number;
+  page: number;
+  totalPages: number;
 }> {
-  if (USE_MOCK) {
-    const items = MockServer.getNotifications() as NotificationListItem[];
-    return {
-      items,
-      unreadCount: items.filter((n) => !n.isRead).length,
-    };
-  }
-
-  const res = await apiClient.get<PaginatedResponse<Notification> & { unreadCount: number }>(
-    API_PATHS.NOTIFICATIONS.BASE,
-  );
-  const items = res.data.data.map(mapNotification);
-  return { items, unreadCount: res.data.unreadCount ?? 0 };
+  const res = await apiClient.get<PaginatedNotificationsResponse>(API_PATHS.NOTIFICATIONS.BASE, {
+    params: query,
+  });
+  const items = (res.data.data ?? []).map(mapNotification);
+  return {
+    items,
+    unreadCount: res.data.unreadCount ?? 0,
+    page: res.data.page ?? 1,
+    totalPages: res.data.totalPages ?? 1,
+  };
 }
 
 export async function markNotificationRead(id: string): Promise<void> {

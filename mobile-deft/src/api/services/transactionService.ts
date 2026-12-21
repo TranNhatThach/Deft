@@ -6,29 +6,51 @@ import {
   Transaction,
   UpdateTransactionDto,
 } from '../../../../shared/types';
-import { apiClient, USE_MOCK } from '../apiClient';
-import { MockServer } from '../mockServer';
+import { apiClient } from '../apiClient';
 import { mapTransaction, TransactionListItem } from '../mappers';
 
-export async function listTransactions(
-  query: QueryTransactionsDto = {},
-): Promise<TransactionListItem[]> {
-  if (USE_MOCK) {
-    let txs = (MockServer.getTransactions() as unknown) as TransactionListItem[];
-    if (query.type) {
-      txs = txs.filter((t) => t.type === query.type);
-    }
-    return txs;
-  }
+export interface PaginatedTransactionsResult {
+  items: TransactionListItem[];
+  total: number;
+  page: number;
+  limit: number;
+  totalPages: number;
+}
 
+export async function listTransactionsPaginated(
+  query: QueryTransactionsDto = {},
+): Promise<PaginatedTransactionsResult> {
   const res = await apiClient.get<PaginatedResponse<Transaction> | Transaction[]>(
     API_PATHS.TRANSACTIONS.BASE,
     { params: query },
   );
 
   const payload = res.data;
-  const rows = Array.isArray(payload) ? payload : payload.data;
-  return rows.map(mapTransaction);
+  if (Array.isArray(payload)) {
+    const items = payload.map(mapTransaction);
+    return {
+      items,
+      total: items.length,
+      page: query.page ?? 1,
+      limit: query.limit ?? items.length,
+      totalPages: 1,
+    };
+  }
+
+  return {
+    items: (payload.data ?? []).map(mapTransaction),
+    total: payload.total ?? 0,
+    page: payload.page ?? 1,
+    limit: payload.limit ?? 20,
+    totalPages: payload.totalPages ?? 1,
+  };
+}
+
+export async function listTransactions(
+  query: QueryTransactionsDto = {},
+): Promise<TransactionListItem[]> {
+  const result = await listTransactionsPaginated(query);
+  return result.items;
 }
 
 export async function listIncomes(

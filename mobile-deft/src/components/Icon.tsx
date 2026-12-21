@@ -1,48 +1,160 @@
 /**
- * Icon — Lucide React Native wrapper with name-based lookup.
- * Maps string icon names to lucide-react-native components.
+ * Icon — Lucide React Native wrapper backed by iconRegistry.
+ * Supports kebab-case backend category keys and camelCase UI keys with theme-aware default color.
  */
 import React from 'react';
 import {
-  AlertTriangle, AlignLeft, ArrowDownRight, ArrowLeft, ArrowRight,
-  ArrowUpRight, Bell, Calendar, Car, Check, ChevronRight, Coffee,
-  CreditCard, Eye, EyeOff, Film, Filter, Fingerprint, FolderOpen,
-  Gift, Headphones, Home, Landmark, List, Lock, LogOut, Mail, Moon,
-  Pencil, Plus, RotateCcw, Search, Settings, ShieldCheck, ShoppingBag,
-  Tag, Trash2, TrendingUp, Upload, User, Utensils, Wallet, X, Zap,
-  Download, Target, ArrowRightLeft,
+  AlertCircle,
+  AlertTriangle,
+  AlignLeft,
+  ArrowDownRight,
+  ArrowLeft,
+  ArrowRight,
+  ArrowRightLeft,
+  ArrowUpRight,
+  BarChart3,
+  Bell,
+  Briefcase,
+  Calendar,
+  Car,
+  Check,
+  CheckCircle2,
+  ChevronRight,
+  Circle,
+  Coffee,
+  CreditCard,
+  Download,
+  Eye,
+  EyeOff,
+  FileText,
+  Film,
+  Filter,
+  Fingerprint,
+  FolderOpen,
+  Gamepad2,
+  Gift,
+  Headphones,
+  Heart,
+  Home,
+  Info,
+  KeyRound,
+  Landmark,
+  List,
+  Lock,
+  LogOut,
+  Mail,
+  Moon,
+  OctagonAlert,
+  Pencil,
+  PiggyBank,
+  Plus,
+  Receipt,
+  RefreshCw,
+  RotateCcw,
+  Search,
+  Settings,
+  Share2,
+  ShieldCheck,
+  ShoppingBag,
+  Sun,
+  Tag,
+  Target,
+  Trash2,
+  TrendingUp,
+  Upload,
+  User,
+  Utensils,
+  Wallet,
+  X,
+  Zap,
 } from 'lucide-react-native';
 import type { ViewStyle } from 'react-native';
+import { useTheme } from '../context/ThemeContext';
+import { CanonicalIconKey, resolveCanonicalIconKey } from './iconRegistry';
 
-// ─── Icon Registry ───────────────────────────────────────
-const ICON_MAP: Record<string, React.ComponentType<any>> = {
-  alertTriangle: AlertTriangle, alignLeft: AlignLeft,
-  arrowDownRight: ArrowDownRight, arrowLeft: ArrowLeft,
-  arrowRight: ArrowRight, arrowUpRight: ArrowUpRight,
-  arrowRightLeft: ArrowRightLeft, bell: Bell, calendar: Calendar,
-  car: Car, check: Check, chevronRight: ChevronRight, coffee: Coffee,
-  creditCard: CreditCard, download: Download, eye: Eye, eyeOff: EyeOff,
-  film: Film, filter: Filter, fingerprint: Fingerprint,
-  folderOpen: FolderOpen, gift: Gift, headphones: Headphones,
-  home: Home, landmark: Landmark, list: List, lock: Lock,
-  logOut: LogOut, mail: Mail, moon: Moon, pencil: Pencil, plus: Plus,
-  rotateCcw: RotateCcw, search: Search, settings: Settings,
-  shieldCheck: ShieldCheck, 'shopping-bag': ShoppingBag,
-  shoppingBag: ShoppingBag, tag: Tag, target: Target,
-  trash2: Trash2, trendingUp: TrendingUp, upload: Upload,
-  user: User, utensils: Utensils, wallet: Wallet, x: X, zap: Zap,
+const ICON_COMPONENTS: Record<CanonicalIconKey, React.ComponentType<any>> = {
+  'alert-circle': AlertCircle,
+  'alert-triangle': AlertTriangle,
+  'align-left': AlignLeft,
+  'arrow-down-right': ArrowDownRight,
+  'arrow-left': ArrowLeft,
+  'arrow-right': ArrowRight,
+  'arrow-right-left': ArrowRightLeft,
+  'arrow-up-right': ArrowUpRight,
+  'bar-chart-3': BarChart3,
+  bell: Bell,
+  briefcase: Briefcase,
+  calendar: Calendar,
+  car: Car,
+  check: Check,
+  'check-circle-2': CheckCircle2,
+  'chevron-right': ChevronRight,
+  circle: Circle,
+  coffee: Coffee,
+  'credit-card': CreditCard,
+  download: Download,
+  eye: Eye,
+  'eye-off': EyeOff,
+  'file-text': FileText,
+  film: Film,
+  filter: Filter,
+  fingerprint: Fingerprint,
+  'folder-open': FolderOpen,
+  'gamepad-2': Gamepad2,
+  gift: Gift,
+  headphones: Headphones,
+  heart: Heart,
+  home: Home,
+  info: Info,
+  'key-round': KeyRound,
+  landmark: Landmark,
+  list: List,
+  lock: Lock,
+  'log-out': LogOut,
+  mail: Mail,
+  moon: Moon,
+  'octagon-alert': OctagonAlert,
+  pencil: Pencil,
+  'piggy-bank': PiggyBank,
+  plus: Plus,
+  receipt: Receipt,
+  'refresh-cw': RefreshCw,
+  'rotate-ccw': RotateCcw,
+  search: Search,
+  settings: Settings,
+  'share-2': Share2,
+  'shield-check': ShieldCheck,
+  'shopping-bag': ShoppingBag,
+  sun: Sun,
+  tag: Tag,
+  target: Target,
+  'trash-2': Trash2,
+  'trending-up': TrendingUp,
+  upload: Upload,
+  user: User,
+  utensils: Utensils,
+  wallet: Wallet,
+  x: X,
+  zap: Zap,
 };
 
-// ─── Props ───────────────────────────────────────────────
 interface IconProps {
   name: string;
   size?: number;
   color?: string;
+  strokeWidth?: number;
   style?: ViewStyle;
 }
 
-// ─── Component ───────────────────────────────────────────
-export const Icon: React.FC<IconProps> = ({ name, size = 20, color = '#1E2233', style }) => {
-  const Component = ICON_MAP[name] || Tag;
-  return <Component size={size} color={color} style={style} />;
+export const Icon: React.FC<IconProps> = ({
+  name,
+  size = 20,
+  color,
+  strokeWidth = 1.75,
+  style,
+}) => {
+  const { colors } = useTheme();
+  const canonical = resolveCanonicalIconKey(name);
+  const Component = canonical ? ICON_COMPONENTS[canonical] : Tag;
+  return <Component size={size} color={color ?? colors.text} strokeWidth={strokeWidth} style={style} />;
 };

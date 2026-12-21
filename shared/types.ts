@@ -1,10 +1,37 @@
 /**
  * Deft Shared Types & API Contract Definitions
- * Shared between backend (NestJS) and mobile frontend (Expo React Native)
+ * Single source of truth shared between backend-deft (NestJS),
+ * web-deft (Plane-grade React + Vite), and mobile-deft (Expo React Native).
  */
 
 // ==========================================
-// 1. Core Domain Entities
+// 1. Core Constants & Policies
+// ==========================================
+
+export const SUPPORTED_CURRENCIES = ['VND', 'USD', 'EUR', 'JPY', 'GBP', 'SGD'] as const;
+export type SupportedCurrency = (typeof SUPPORTED_CURRENCIES)[number];
+
+export const MAX_FINANCIAL_AMOUNT = 999999999999.99;
+export const MIN_FINANCIAL_AMOUNT = 0.01;
+export const MAX_RECEIPT_DATA_URL_LENGTH = 350000;
+export const PRIVACY_POLICY_VERSION = '2026-12-01';
+export const TERMS_VERSION = '2026-12-01';
+
+export interface UserUiPreferences {
+  theme?: 'light' | 'dark';
+  packSelection?: string;
+  backdropIntensity?: 'off' | 'subtle' | 'vivid';
+  ambientFxEnabled?: boolean;
+  decorationsEnabled?: boolean;
+  musicTrackId?: string;
+  musicVolume?: number;
+  crackleEnabled?: boolean;
+  reminderEnabled?: boolean;
+  reminderTime?: string; // HH:MM
+}
+
+// ==========================================
+// 2. Core Domain Entities
 // ==========================================
 
 export interface User {
@@ -12,6 +39,10 @@ export interface User {
   email: string;
   display_name: string;
   currency: string;
+  notifications_enabled?: boolean;
+  ui_preferences?: UserUiPreferences | null;
+  consent_accepted_at?: string | null;
+  privacy_policy_version?: string | null;
   created_at: string;
   updated_at: string;
 }
@@ -22,6 +53,7 @@ export interface RefreshToken {
   token_hash: string;
   expires_at: string;
   revoked_at?: string | null;
+  created_at?: string;
 }
 
 export type CategoryType = 'expense' | 'income';
@@ -47,6 +79,7 @@ export interface BudgetPeriod {
   total_limit: number;
   formatted_total_limit?: string;
   created_at: string;
+  updated_at?: string;
 }
 
 export interface Budget {
@@ -58,7 +91,9 @@ export interface Budget {
   formatted_limit?: string;
   formatted_spent?: string;
   formatted_remaining?: string;
-  // Computed field for UI
+  created_at?: string;
+  updated_at?: string;
+  // Computed fields for UI
   category?: Category;
   percent_used?: number;
   remaining_amount?: number;
@@ -76,11 +111,47 @@ export interface Transaction {
   currency?: string;
   type: TransactionType;
   note?: string | null;
+  receipt_image?: string | null;
   transaction_date: string; // ISO String or YYYY-MM-DD
   created_at: string;
   updated_at: string;
   // Computed field for UI
   category?: Category;
+}
+
+export type RecurringFrequency = 'daily' | 'weekly' | 'monthly';
+
+export interface RecurringTransaction {
+  id: string;
+  user_id: string;
+  category_id: string;
+  amount: number;
+  formatted_amount?: string;
+  type: TransactionType;
+  note?: string | null;
+  frequency: RecurringFrequency;
+  next_due_date: string; // YYYY-MM-DD
+  is_active: boolean;
+  last_applied_at?: string | null;
+  created_at: string;
+  updated_at: string;
+  category?: Category;
+}
+
+export interface SavingsGoal {
+  id: string;
+  user_id: string;
+  name: string;
+  target_amount: number;
+  saved_amount: number;
+  progress_percent: number;
+  remaining_amount: number;
+  deadline?: string | null; // YYYY-MM-DD
+  formatted_target?: string;
+  formatted_saved?: string;
+  formatted_remaining?: string;
+  created_at: string;
+  updated_at: string;
 }
 
 export type NotificationType = 'threshold_alert' | 'period_reminder';
@@ -94,16 +165,18 @@ export interface Notification {
   is_read: boolean;
   metadata?: {
     category_id?: string;
+    category_name?: string;
     threshold?: number;
     percent?: number;
     budget_period_id?: string;
     total_spent?: number;
     total_limit?: number;
+    remaining?: number;
     days_passed?: number;
     burn_rate_per_day?: number;
-    forecast_days_left?: number;
+    forecast_days_left?: number | null;
     period_days_left?: number;
-    [key: string]: any;
+    [key: string]: unknown;
   } | null;
   created_at: string;
 }
@@ -113,10 +186,11 @@ export interface AlertLog {
   budget_period_id: string;
   category_id?: string | null;
   threshold: number;
+  created_at?: string;
 }
 
 // ==========================================
-// 2. Request & Response DTO Interfaces
+// 3. Request & Response DTO Interfaces
 // ==========================================
 
 // Auth
@@ -124,15 +198,39 @@ export interface RegisterDto {
   email: string;
   password: string;
   display_name: string;
+  accepted_terms: boolean;
+  turnstile_token?: string;
 }
 
 export interface LoginDto {
   email: string;
   password: string;
+  turnstile_token?: string;
 }
 
 export interface RefreshTokenDto {
   refresh_token: string;
+}
+
+export interface ChangePasswordDto {
+  current_password: string;
+  new_password: string;
+}
+
+export interface ForgotPasswordDto {
+  email: string;
+  turnstile_token?: string;
+}
+
+export interface ForgotPasswordResponse {
+  message: string;
+  /** Returned ONLY in non-production environments when SMTP is unconfigured */
+  dev_reset_token?: string;
+}
+
+export interface ResetPasswordDto {
+  token: string;
+  new_password: string;
 }
 
 export interface AuthResponse {
@@ -150,6 +248,20 @@ export interface RefreshResponse {
 export interface UpdateUserDto {
   display_name?: string;
   currency?: string;
+  notifications_enabled?: boolean;
+  ui_preferences?: UserUiPreferences | null;
+}
+
+export interface UserDataExportResponse {
+  exported_at: string;
+  user: User;
+  categories: Category[];
+  budget_periods: BudgetPeriod[];
+  budgets: Budget[];
+  transactions: Transaction[];
+  recurring_transactions?: RecurringTransaction[];
+  savings_goals: SavingsGoal[];
+  notifications: Notification[];
 }
 
 // Categories
@@ -196,34 +308,103 @@ export interface UpdateBudgetDto {
 export interface CategoryBudgetSummary {
   category_id: string;
   category_name?: string;
-  category_icon?: string;
+  category_icon?: string | null;
   limit_amount: number;
   spent_amount: number;
   percent_used: number;
+  share_of_total_percent?: number;
   formatted_limit?: string;
   formatted_spent?: string;
   remaining_amount?: number;
   formatted_remaining?: string;
 }
 
+export interface WeeklyCategorySlice {
+  category_id: string;
+  category_name: string;
+  category_icon?: string | null;
+  amount: number;
+  share_percent: number;
+}
+
+export interface WeeklyBucket {
+  week: 1 | 2 | 3 | 4;
+  label: string;
+  day_range: string;
+  total_expense: number;
+  total_income: number;
+  by_category: WeeklyCategorySlice[];
+}
+
+export interface BudgetPeriodWeeklyAnalyticsResponse {
+  budget_period_id: string;
+  currency: string;
+  total_expense: number;
+  total_income: number;
+  average_weekly_expense: number;
+  cash_remaining: number;
+  burn_rate_per_day: number;
+  forecast_days_left: number | null;
+  weeks: WeeklyBucket[];
+}
+
 export interface BudgetPeriodSummaryResponse {
   budget_period: BudgetPeriod;
   total_limit: number;
   total_spent: number;
+  total_income?: number;
+  cash_remaining?: number;
   remaining: number;
   percent_used: number;
+  burn_rate_per_day?: number;
+  safe_to_spend_per_day?: number;
+  days_left?: number;
+  forecast_days_left?: number | null;
   formatted_total_limit?: string;
   formatted_total_spent?: string;
+  formatted_total_income?: string;
   formatted_remaining?: string;
   by_category: CategoryBudgetSummary[];
 }
 
+export interface CopyBudgetsDto {
+  source_period_id: string;
+}
+
+// Savings Goals
+export interface CreateSavingsGoalDto {
+  name: string;
+  target_amount: number;
+  deadline?: string | null; // YYYY-MM-DD
+}
+
+export interface UpdateSavingsGoalDto {
+  name?: string;
+  target_amount?: number;
+  deadline?: string | null;
+}
+
+export interface TopUpSavingsGoalDto {
+  amount: number;
+  record_transaction?: boolean;
+  category_id?: string;
+}
+
+export interface WithdrawSavingsGoalDto {
+  amount: number;
+  record_transaction?: boolean;
+  category_id?: string;
+}
+
 // Transactions
+export type TransactionSortOption = 'date_desc' | 'date_asc' | 'amount_desc' | 'amount_asc';
+
 export interface CreateTransactionDto {
   category_id: string;
   amount: number;
   type: TransactionType;
-  note?: string;
+  note?: string | null;
+  receipt_image?: string | null;
   transaction_date: string; // YYYY-MM-DD or ISO string
 }
 
@@ -231,31 +412,56 @@ export interface UpdateTransactionDto {
   category_id?: string;
   amount?: number;
   type?: TransactionType;
-  note?: string;
+  note?: string | null;
+  receipt_image?: string | null;
   transaction_date?: string;
 }
 
 export interface QueryTransactionsDto {
   category_id?: string;
   type?: TransactionType;
+  budget_period_id?: string;
+  search?: string;
   from?: string;
   to?: string;
+  min_amount?: number;
+  max_amount?: number;
+  sort?: TransactionSortOption;
   page?: number;
   limit?: number;
+}
+
+export interface CreateRecurringTransactionDto {
+  category_id: string;
+  amount: number;
+  type: TransactionType;
+  note?: string | null;
+  frequency: RecurringFrequency;
+  next_due_date: string; // YYYY-MM-DD
+}
+
+export interface UpdateRecurringTransactionDto {
+  category_id?: string;
+  amount?: number;
+  type?: TransactionType;
+  note?: string | null;
+  frequency?: RecurringFrequency;
+  next_due_date?: string;
+  is_active?: boolean;
 }
 
 // Incomes (Dedicated DTOs)
 export interface CreateIncomeDto {
   category_id: string;
   amount: number;
-  note?: string;
+  note?: string | null;
   transaction_date: string;
 }
 
 export interface UpdateIncomeDto {
   category_id?: string;
   amount?: number;
-  note?: string;
+  note?: string | null;
   transaction_date?: string;
 }
 
@@ -267,6 +473,10 @@ export interface PaginatedResponse<T> {
   totalPages: number;
 }
 
+export interface PaginatedNotificationsResponse extends PaginatedResponse<Notification> {
+  unreadCount: number;
+}
+
 // Notifications
 export interface QueryNotificationsDto {
   is_read?: boolean;
@@ -275,18 +485,23 @@ export interface QueryNotificationsDto {
 }
 
 // ==========================================
-// 3. API Path Constants
+// 4. API Path Constants
 // ==========================================
 
 export const API_PATHS = {
+  HEALTH: '/health',
   AUTH: {
     REGISTER: '/auth/register',
     LOGIN: '/auth/login',
     REFRESH: '/auth/refresh',
     LOGOUT: '/auth/logout',
+    CHANGE_PASSWORD: '/auth/change-password',
+    FORGOT_PASSWORD: '/auth/forgot-password',
+    RESET_PASSWORD: '/auth/reset-password',
   },
   USERS: {
     ME: '/users/me',
+    EXPORT: '/users/me/export',
   },
   CATEGORIES: {
     BASE: '/categories',
@@ -298,15 +513,28 @@ export const API_PATHS = {
     CURRENT: '/budget-periods/current',
     CLOSE: (id: string) => `/budget-periods/${id}/close`,
     BUDGETS: (id: string) => `/budget-periods/${id}/budgets`,
+    COPY_BUDGETS: (id: string) => `/budget-periods/${id}/copy-budgets`,
     SUMMARY: (id: string) => `/budget-periods/${id}/summary`,
+    WEEKLY_ANALYTICS: (id: string) => `/budget-periods/${id}/weekly-analytics`,
   },
   BUDGETS: {
     BASE: '/budgets',
     BY_ID: (id: string) => `/budgets/${id}`,
   },
+  SAVINGS_GOALS: {
+    BASE: '/savings-goals',
+    BY_ID: (id: string) => `/savings-goals/${id}`,
+    TOP_UP: (id: string) => `/savings-goals/${id}/top-up`,
+    WITHDRAW: (id: string) => `/savings-goals/${id}/withdraw`,
+  },
   TRANSACTIONS: {
     BASE: '/transactions',
     BY_ID: (id: string) => `/transactions/${id}`,
+  },
+  RECURRING_TRANSACTIONS: {
+    BASE: '/recurring-transactions',
+    BY_ID: (id: string) => `/recurring-transactions/${id}`,
+    APPLY: (id: string) => `/recurring-transactions/${id}/apply`,
   },
   INCOMES: {
     BASE: '/incomes',
@@ -320,7 +548,7 @@ export const API_PATHS = {
 } as const;
 
 // ==========================================
-// 4. Threshold & Design Constants
+// 5. Threshold & Design Constants
 // ==========================================
 
 export const BUDGET_THRESHOLDS = [50, 70, 80, 100] as const;
@@ -338,37 +566,37 @@ export interface ThresholdColorConfig {
 export const BUDGET_COLORS: Record<AlertThresholdLevel, ThresholdColorConfig> = {
   safe: {
     label: 'An toàn (<50%)',
-    hex: '#2FBF71',
-    badgeBg: '#E8F8F0',
-    badgeText: '#1E824C',
+    hex: '#10B981',
+    badgeBg: '#ECFDF5',
+    badgeText: '#047857',
     level: 'safe',
   },
   caution: {
     label: 'Chú ý (50-69%)',
-    hex: '#FFC24B',
-    badgeBg: '#FFF8E7',
-    badgeText: '#B88200',
+    hex: '#F59E0B',
+    badgeBg: '#FFFBEB',
+    badgeText: '#B45309',
     level: 'caution',
   },
   warning: {
     label: 'Cảnh báo (70-79%)',
-    hex: '#FF9F40',
-    badgeBg: '#FFF3E6',
-    badgeText: '#C66900',
+    hex: '#F97316',
+    badgeBg: '#FFF7ED',
+    badgeText: '#C2410C',
     level: 'warning',
   },
   severe: {
     label: 'Nghiêm trọng (80-99%)',
-    hex: '#FF6B4A',
-    badgeBg: '#FFEBE6',
-    badgeText: '#D13814',
+    hex: '#EF4444',
+    badgeBg: '#FEF2F2',
+    badgeText: '#DC2626',
     level: 'severe',
   },
   exceeded: {
     label: 'Vượt ngân sách (≥100%)',
-    hex: '#FF4D5E',
-    badgeBg: '#FFE6E8',
-    badgeText: '#D3192B',
+    hex: '#E11D48',
+    badgeBg: '#FFF1F2',
+    badgeText: '#BE123C',
     level: 'exceeded',
   },
 };
@@ -383,15 +611,29 @@ export const getThresholdLevel = (percent: number): AlertThresholdLevel => {
 
 export const THEME = {
   colors: {
-    primary: '#5B7FFF',
-    primaryDark: '#3E5FE0',
-    background: '#F4F6FB',
+    primary: '#2563EB',
+    primaryDark: '#1D4ED8',
+    primaryBrightDark: '#60A5FA',
+    primaryForeground: '#FFFFFF',
+    primaryForegroundDark: '#0F1D3A',
+    background: '#F4F7FB',
+    canvasLight: '#F4F7FB',
+    sidebarLight: '#EDF2F9',
     cardBackground: '#FFFFFF',
-    textMain: '#1E2233',
-    textMuted: '#7A8199',
-    border: '#E7EAF3',
-    income: '#2FBF71',
-    expense: '#FF4D5E',
+    textMain: '#0F1D3A',
+    textMuted: '#6B7D99',
+    border: '#DDE5F0',
+    income: '#10B981',
+    expense: '#E11D48',
+    // DEFT Midnight Navy-Obsidian dark surface hierarchy
+    canvasDark: '#090D16',
+    sidebarDark: '#0E1422',
+    cardDark: '#131B2C',
+    subtleDark: '#1B253A',
+    borderDark: '#24314A',
+    textDark: '#F8FAFC',
+    textSecondaryDark: '#94A6C2',
+    textMutedDark: '#647899',
   },
   borderRadius: {
     card: 16,

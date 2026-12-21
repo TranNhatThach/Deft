@@ -4,8 +4,7 @@ import {
   Patch,
   Param,
   Query,
-  HttpCode,
-  HttpStatus,
+  ParseUUIDPipe,
 } from '@nestjs/common';
 import { NotificationsService } from './notifications.service';
 import { QueryNotificationsDto } from './dto/query-notifications.dto';
@@ -31,7 +30,7 @@ export class NotificationsController {
   @Patch(':id/read')
   async markAsRead(
     @CurrentUser('userId') userId: string,
-    @Param('id') id: string,
+    @Param('id', new ParseUUIDPipe({ version: '4' })) id: string,
   ) {
     return this.notificationsService.markAsRead(userId, id);
   }

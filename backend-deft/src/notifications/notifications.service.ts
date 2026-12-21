@@ -12,7 +12,7 @@ export class NotificationsService {
 
   async findAll(userId: string, query: QueryNotificationsDto) {
     const page = query.page || 1;
-    const limit = query.limit || 20;
+    const limit = Math.min(query.limit || 20, 100);
     const skip = (page - 1) * limit;
 
     const where: any = { user_id: userId };
@@ -33,18 +33,16 @@ export class NotificationsService {
       }),
     ]);
 
-    const formatted = notifications.map((n) => ({
-      ...n,
-      created_at: n.created_at.toISOString(),
-    }));
-
     return {
-      data: formatted,
+      data: notifications.map((n) => ({
+        ...n,
+        created_at: n.created_at.toISOString(),
+      })),
       total,
-      unreadCount,
       page,
       limit,
       totalPages: Math.ceil(total / limit),
+      unreadCount,
     };
   }
 

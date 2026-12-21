@@ -23,8 +23,10 @@ web-build/
 coverage/
 **/coverage/
 
-# OS / IDE
+# IDE / Hosting
 .DS_Store
 Thumbs.db
 .vscode/
 .idea/
+.netlify
+**/.netlify

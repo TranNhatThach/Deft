@@ -1,10 +1,15 @@
-import { IsOptional, IsBoolean, IsInt, Min } from 'class-validator';
+import { IsOptional, IsBoolean, IsInt, Min, Max } from 'class-validator';
 import { Type, Transform } from 'class-transformer';
 
 export class QueryNotificationsDto {
   @IsOptional()
-  @Transform(({ value }) => value === 'true' || value === true)
-  @IsBoolean()
+  @Transform(({ value }) => {
+    if (value === undefined || value === null || value === '') return undefined;
+    if (value === true || value === 'true') return true;
+    if (value === false || value === 'false') return false;
+    return value;
+  })
+  @IsBoolean({ message: 'is_read phải là true hoặc false' })
   is_read?: boolean;
 
   @IsOptional()
@@ -17,5 +22,6 @@ export class QueryNotificationsDto {
   @Type(() => Number)
   @IsInt()
   @Min(1)
+  @Max(100)
   limit?: number = 20;
 }

@@ -1,153 +1,795 @@
 /**
- * DashboardScreen — Summary banner + CategoryCard list + FAB.
+ * DashboardScreen — Summary metrics, weekly bars preview, savings goals link, and categories.
  */
 import React, { useState, useCallback } from 'react';
-import { View, Text, StyleSheet, ScrollView, ActivityIndicator, TouchableOpacity } from 'react-native';
+import {
+  View,
+  Text,
+  StyleSheet,
+  ScrollView,
+  ActivityIndicator,
+  TouchableOpacity,
+  RefreshControl,
+} from 'react-native';
 import { useFocusEffect } from '@react-navigation/native';
 import { Header } from '../components/Header';
 import { CategoryCard } from '../components/CategoryCard';
+import { CategoryDonut } from '../components/CategoryDonut';
 import { ProgressBar } from '../components/ProgressBar';
-import { FloatingAddButton } from '../components/FloatingAddButton';
-import { COLORS, RADII, formatNumberOnly, formatCurrency } from '../constants/theme';
-import { getDashboardSummary } from '../api/services';
-import type { DashboardSummary } from '../api/mappers';
+import { Icon } from '../components/Icon';
+import { Badge } from '../components/Badge';
+import {
+  RADII,
+  SHADOWS,
+  TABULAR_NUMS,
+  formatCurrency,
+  formatNumberOnly,
+  getBudgetColor,
+  getCurrencyUnitLabel,
+} from '../constants/theme';
+import { useAuth } from '../context/AuthContext';
+import { useTheme } from '../context/ThemeContext';
+import {
+  getDashboardSummary,
+  getWeeklyAnalytics,
+  listSavingsGoals,
+  listTransactionsPaginated,
+} from '../api/services';
+import { extractApiErrorMessage } from '../api/mappers';
+import type { DashboardSummary, TransactionListItem } from '../api/mappers';
+import type { BudgetPeriodWeeklyAnalyticsResponse, SavingsGoal } from '../../../shared/types';
 
 export const DashboardScreen = ({ navigation }: any) => {
+  const { user } = useAuth();
+  const { colors, isDark } = useTheme();
+  const currency = user?.currency || 'VND';
+
   const [summary, setSummary] = useState<DashboardSummary | null>(null);
+  const [weekly, setWeekly] = useState<BudgetPeriodWeeklyAnalyticsResponse | null>(null);
+  const [goals, setGoals] = useState<SavingsGoal[]>([]);
+  const [recentTxns, setRecentTxns] = useState<TransactionListItem[]>([]);
   const [loading, setLoading] = useState(true);
+  const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState('');
 
-  const loadData = useCallback(async () => {
-    setLoading(true);
+  const loadData = useCallback(async (isRefresh = false) => {
+    if (isRefresh) setRefreshing(true);
+    else setLoading(true);
     setError('');
     try {
-      setSummary(await getDashboardSummary());
-    } catch {
-      setError('Không tải được dữ liệu ngân sách.');
+      const [sum, goalsData, txPage] = await Promise.all([
+        getDashboardSummary(),
+        listSavingsGoals().catch(() => [] as SavingsGoal[]),
+        listTransactionsPaginated({ page: 1, limit: 5 }).catch(() => null),
+      ]);
+      setSummary(sum);
+      setGoals(goalsData);
+      setRecentTxns(txPage?.items ?? []);
+      if (sum.periodId) {
+        const weeklyData = await getWeeklyAnalytics(sum.periodId).catch(() => null);
+        setWeekly(weeklyData);
+      } else {
+        setWeekly(null);
+      }
+    } catch (err) {
+      setError(extractApiErrorMessage(err, 'Không tải được dữ liệu ngân sách.'));
     } finally {
       setLoading(false);
+      setRefreshing(false);
     }
   }, []);
 
   useFocusEffect(
     useCallback(() => {
-      loadData();
+      loadData(false);
     }, [loadData]),
   );
 
   const hasPeriod = !!summary?.periodId;
-  const totalBudget = summary?.totalLimit ?? 0;
-  const totalSpent = summary?.totalSpent ?? 0;
-  const totalRemaining = summary?.totalRemaining ?? 0;
-  const spentPercent = summary?.spentPercent ?? 0;
   const budgets = summary?.categories ?? [];
+  const totalSaved = goals.reduce((acc, g) => acc + Number(g.saved_amount || 0), 0);
+  const totalGoalTarget = goals.reduce((acc, g) => acc + Number(g.target_amount || 0), 0);
 
   return (
-    <View style={s.container}>
-      <Header title="Deft Finance" showBack={false} showSearch onSearchPress={() => {}} />
+    <View style={[s.container, { backgroundColor: colors.background }]}>
+      <Header
+        title="DEFT"
+        showNotifications
+        onNotificationsPress={() => navigation.navigate('Notifications')}
+      />
 
-      <ScrollView contentContainerStyle={s.scroll} showsVerticalScrollIndicator={false}>
-        {error ? <Text style={s.errorText}>{error}</Text> : null}
+      <ScrollView
+        contentContainerStyle={s.scroll}
+        showsVerticalScrollIndicator={false}
+        refreshControl={
+          <RefreshControl
+            refreshing={refreshing}
+            onRefresh={() => loadData(true)}
+            tintColor={colors.primary}
+            colors={[colors.primary]}
+          />
+        }
+      >
+        {error ? (
+          <View
+            style={[
+              s.errorBox,
+              { backgroundColor: colors.expenseBg, borderColor: colors.expenseBorder },
+            ]}
+          >
+            <Icon name="alert-circle" size={18} color={colors.overBudget} />
+            <Text style={[s.errorText, { color: colors.expenseText }]}>{error}</Text>
+            <TouchableOpacity
+              onPress={() => loadData(false)}
+              style={[s.retryBtn, { backgroundColor: colors.overBudget }]}
+              accessibilityRole="button"
+              accessibilityLabel="Tải lại bảng điều khiển"
+            >
+              <Text style={s.retryText}>Thử lại</Text>
+            </TouchableOpacity>
+          </View>
+        ) : null}
 
-        {!loading && !hasPeriod ? (
-          <View style={s.emptyCard}>
-            <Text style={s.emptyTitle}>Chưa có kỳ ngân sách</Text>
-            <Text style={s.emptySub}>Tạo kỳ ngân sách để theo dõi chi tiêu tháng này.</Text>
-            <TouchableOpacity style={s.emptyBtn} onPress={() => navigation.navigate('BudgetTab')}>
+        {loading && !summary ? (
+          <View style={[s.skeletonCard, { backgroundColor: colors.card, borderColor: colors.border }]}>
+            <ActivityIndicator size="large" color={colors.primary} />
+            <Text style={[s.skeletonLabel, { color: colors.muted }]}>
+              Đang tải tổng quan ngân sách...
+            </Text>
+          </View>
+        ) : !hasPeriod ? (
+          <View style={[s.emptyCard, { backgroundColor: colors.card, borderColor: colors.border }]}>
+            <View style={[s.emptyIcon, { backgroundColor: colors.primarySoftBg }]}>
+              <Icon name="target" size={26} color={colors.primaryText} />
+            </View>
+            <Text style={[s.emptyTitle, { color: colors.text }]}>Chưa có kỳ ngân sách</Text>
+            <Text style={[s.emptySub, { color: colors.muted }]}>
+              Tạo kỳ ngân sách cho tháng này để bắt đầu theo dõi chi tiêu và cảnh báo ngưỡng.
+            </Text>
+            <TouchableOpacity
+              style={[s.emptyBtn, { backgroundColor: colors.primary }]}
+              onPress={() => navigation.navigate('BudgetTab')}
+              accessibilityRole="button"
+              accessibilityLabel="Đi tới tạo kỳ ngân sách"
+            >
               <Text style={s.emptyBtnText}>Tạo kỳ ngân sách</Text>
             </TouchableOpacity>
           </View>
         ) : (
-          <View style={s.summaryCard}>
-            <Text style={s.summaryTitle}>Tổng ngân sách kỳ</Text>
-            <Text style={s.summaryAmount}>
-              {formatNumberOnly(totalBudget)} <Text style={s.currency}>VNĐ</Text>
-            </Text>
-            <View style={{ marginBottom: 14 }}>
-              <ProgressBar percent={spentPercent} height={8} />
-            </View>
-            <View style={s.metricsRow}>
-              <View>
-                <Text style={s.subLabel}>Đã chi</Text>
-                <Text style={s.subValue}>{formatCurrency(totalSpent)}</Text>
+          <>
+            {/* DEFT Signature Deep-Navy Hero Card */}
+            <View
+              style={[
+                s.heroCard,
+                { backgroundColor: isDark ? '#142447' : '#0F1D3A' },
+              ]}
+            >
+              <View style={s.summaryTop}>
+                <Text style={s.heroLabel}>
+                  {summary.totalRemaining < 0 ? 'Đã vượt hạn mức' : 'Ngân sách còn lại'}
+                </Text>
+                {summary.forecastDaysLeft !== null ? (
+                  <View style={s.heroForecastPill}>
+                    <Icon name="calendar" size={11} color="#E0F2FE" />
+                    <Text style={[s.heroForecastText, TABULAR_NUMS]}>
+                      Dự kiến {summary.forecastDaysLeft} ngày
+                    </Text>
+                  </View>
+                ) : null}
               </View>
-              <View style={{ alignItems: 'flex-end' as const }}>
-                <Text style={s.subLabel}>Còn lại</Text>
-                <Text style={s.subValue}>{formatCurrency(totalRemaining)}</Text>
+
+              <View style={s.summaryAmountRow}>
+                <Text style={[s.heroAmount, TABULAR_NUMS]}>
+                  {summary.totalRemaining < 0 ? '-' : ''}
+                  {formatNumberOnly(Math.abs(summary.totalRemaining), currency)}{' '}
+                  <Text style={s.heroUnit}>{getCurrencyUnitLabel(currency)}</Text>
+                </Text>
+                <View style={s.heroPctPill}>
+                  <Text style={[s.heroPctText, TABULAR_NUMS]}>
+                    {Math.round(summary.spentPercent)}%
+                  </Text>
+                </View>
+              </View>
+
+              <View style={{ marginBottom: 6 }}>
+                <ProgressBar
+                  percent={summary.spentPercent}
+                  height={8}
+                  backgroundColor="rgba(255,255,255,0.18)"
+                  fillColor={
+                    summary.spentPercent < 50 ? '#34D399' : getBudgetColor(summary.spentPercent)
+                  }
+                />
+              </View>
+
+              <View style={s.heroMetaRow}>
+                <Text style={[s.heroMetaText, TABULAR_NUMS]}>
+                  Hạn mức: {formatCurrency(summary.totalLimit, currency)}
+                </Text>
+                <Text style={[s.heroMetaText, TABULAR_NUMS]}>
+                  Đã chi {Math.round(summary.spentPercent)}%
+                </Text>
+              </View>
+
+              <View style={s.heroStrip}>
+                <View style={s.heroStripItem}>
+                  <Text style={s.heroStripLabel}>Đã chi</Text>
+                  <Text style={[s.heroStripVal, TABULAR_NUMS]} numberOfLines={1}>
+                    {formatCurrency(summary.totalSpent, currency)}
+                  </Text>
+                </View>
+                <View style={s.heroStripDivider} />
+                <View style={s.heroStripItem}>
+                  <Text style={s.heroStripLabel}>Thu nhập</Text>
+                  <Text style={[s.heroStripVal, TABULAR_NUMS, { color: '#6EE7B7' }]} numberOfLines={1}>
+                    +{formatCurrency(summary.totalIncome, currency)}
+                  </Text>
+                </View>
+                <View style={s.heroStripDivider} />
+                <View style={s.heroStripItem}>
+                  <Text style={s.heroStripLabel}>Dòng tiền</Text>
+                  <Text
+                    style={[
+                      s.heroStripVal,
+                      TABULAR_NUMS,
+                      { color: summary.cashRemaining < 0 ? '#FDA4AF' : '#FFFFFF' },
+                    ]}
+                    numberOfLines={1}
+                  >
+                    {formatCurrency(summary.cashRemaining, currency)}
+                  </Text>
+                </View>
               </View>
             </View>
-          </View>
-        )}
 
-        {hasPeriod && (
-          <View style={s.sectionHeader}>
-            <Text style={s.sectionTitle}>Chi tiết danh mục</Text>
-          </View>
-        )}
-
-        {loading ? (
-          <ActivityIndicator size="large" color={COLORS.primary} style={{ marginTop: 20 }} />
-        ) : hasPeriod && budgets.length === 0 ? (
-          <Text style={s.emptySub}>Chưa đặt hạn mức danh mục. Vào tab Ngân sách để thiết lập.</Text>
-        ) : (
-          budgets.map((b) => (
-            <CategoryCard
-              key={b.id}
-              budget={b}
+            {/* Plain-Language Pacing Insight Banner */}
+            <TouchableOpacity
+              activeOpacity={0.85}
               onPress={() =>
-                navigation.navigate('TransactionsTab', {
-                  categoryId: b.categoryId,
-                  categoryName: b.categoryName,
-                })
+                navigation.navigate(summary.spentPercent >= 80 ? 'BudgetTab' : 'TransactionsTab')
+              }
+              style={[
+                s.insightBanner,
+                {
+                  backgroundColor:
+                    summary.spentPercent >= 100
+                      ? colors.expenseBg
+                      : summary.spentPercent >= 70
+                        ? colors.warningBg
+                        : colors.primarySoftBg,
+                  borderColor:
+                    summary.spentPercent >= 100
+                      ? colors.expenseBorder
+                      : colors.primaryBorder,
+                },
+              ]}
+            >
+              <Icon
+                name={
+                  summary.spentPercent >= 100
+                    ? 'alert-triangle'
+                    : summary.spentPercent >= 70
+                      ? 'trending-up'
+                      : 'shield-check'
+                }
+                size={18}
+                color={
+                  summary.spentPercent >= 100
+                    ? colors.overBudget
+                    : summary.spentPercent >= 70
+                      ? colors.warning
+                      : colors.primaryText
+                }
+              />
+              <Text style={[s.insightText, { color: colors.text }]}>
+                {summary.spentPercent >= 100
+                  ? `Bạn đã vượt hạn mức ${formatCurrency(Math.abs(summary.totalRemaining), currency)}. Chạm để điều chỉnh ngân sách.`
+                  : summary.forecastDaysLeft !== null
+                    ? `Đã dùng ${Math.round(summary.spentPercent)}% ngân sách kỳ. Với tốc độ hiện tại, còn khoảng ${summary.forecastDaysLeft} ngày.`
+                    : `Đã dùng ${Math.round(summary.spentPercent)}% ngân sách kỳ hiện tại. Chạm để xem giao dịch.`}
+              </Text>
+              <Icon name="chevron-right" size={16} color={colors.muted} />
+            </TouchableOpacity>
+
+            <CategoryDonut
+              categories={budgets}
+              totalSpent={summary.totalSpent}
+              currency={currency}
+              onSelectCategory={(categoryId, categoryName) =>
+                navigation.navigate('TransactionsTab', { categoryId, categoryName })
               }
             />
-          ))
+
+            {weekly && weekly.weeks.length > 0 ? (
+              <WeeklyBarsCard weekly={weekly} currency={currency} />
+            ) : null}
+          </>
+        )}
+
+        <TouchableOpacity
+          style={[s.goalsCard, { backgroundColor: colors.card, borderColor: colors.border }]}
+          onPress={() => navigation.navigate('Goals')}
+          activeOpacity={0.8}
+          accessibilityRole="button"
+          accessibilityLabel="Mở mục tiêu tiết kiệm"
+        >
+          <View style={[s.goalsIcon, { backgroundColor: colors.incomeBg }]}>
+            <Icon name="piggy-bank" size={20} color={colors.incomeText} />
+          </View>
+          <View style={{ flex: 1 }}>
+            <Text style={[s.goalsTitle, { color: colors.text }]}>Mục tiêu tiết kiệm</Text>
+            <Text style={[s.goalsSub, TABULAR_NUMS, { color: colors.muted }]}>
+              {goals.length === 0
+                ? 'Tạo mục tiêu tích lũy đầu tiên'
+                : `${goals.length} mục tiêu • ${formatCurrency(totalSaved, currency)} / ${formatCurrency(totalGoalTarget, currency)}`}
+            </Text>
+          </View>
+          <Icon name="chevron-right" size={18} color={colors.muted} />
+        </TouchableOpacity>
+
+        {hasPeriod ? (
+          <>
+            <View style={s.sectionHeader}>
+              <Text style={[s.sectionTitle, { color: colors.text }]}>Chi tiết danh mục</Text>
+              <TouchableOpacity
+                style={s.linkBtn}
+                onPress={() => navigation.navigate('BudgetTab')}
+                accessibilityRole="button"
+              >
+                <Text style={[s.linkText, { color: colors.primaryText }]}>Quản lý</Text>
+                <Icon name="chevron-right" size={14} color={colors.primaryText} />
+              </TouchableOpacity>
+            </View>
+
+            {budgets.length === 0 ? (
+              <View style={[s.miniEmpty, { backgroundColor: colors.card, borderColor: colors.border }]}>
+                <Text style={[s.emptySub, { color: colors.muted }]}>
+                  Chưa đặt hạn mức danh mục. Vào tab Ngân sách để thiết lập.
+                </Text>
+              </View>
+            ) : (
+              budgets.map((b) => (
+                <CategoryCard
+                  key={b.id}
+                  budget={b}
+                  currency={currency}
+                  onPress={() =>
+                    navigation.navigate('TransactionsTab', {
+                      categoryId: b.categoryId,
+                      categoryName: b.categoryName,
+                    })
+                  }
+                />
+              ))
+            )}
+          </>
+        ) : null}
+
+        {/* Recent Transactions on Home */}
+        <View style={[s.sectionHeader, { marginTop: 8 }]}>
+          <Text style={[s.sectionTitle, { color: colors.text }]}>Giao dịch gần đây</Text>
+          <TouchableOpacity
+            style={s.linkBtn}
+            onPress={() => navigation.navigate('TransactionsTab')}
+            accessibilityRole="button"
+          >
+            <Text style={[s.linkText, { color: colors.primaryText }]}>Xem tất cả</Text>
+            <Icon name="chevron-right" size={14} color={colors.primaryText} />
+          </TouchableOpacity>
+        </View>
+
+        {recentTxns.length === 0 ? (
+          <View style={[s.miniEmpty, { backgroundColor: colors.card, borderColor: colors.border }]}>
+            <Text style={[s.emptySub, { color: colors.muted }]}>
+              Chưa có giao dịch gần đây. Nhấn nút + ở giữa thanh dưới để thêm ngay.
+            </Text>
+          </View>
+        ) : (
+          <View
+            style={[
+              s.recentCard,
+              !isDark && SHADOWS.card,
+              { backgroundColor: colors.card, borderColor: colors.border },
+            ]}
+          >
+            {recentTxns.map((tx, idx) => (
+              <TouchableOpacity
+                key={tx.id}
+                style={[
+                  s.recentRow,
+                  idx < recentTxns.length - 1 && {
+                    borderBottomWidth: StyleSheet.hairlineWidth,
+                    borderBottomColor: colors.border,
+                  },
+                ]}
+                onPress={() => navigation.navigate('AddEditTransaction', { transaction: tx })}
+                accessibilityRole="button"
+              >
+                <View
+                  style={[
+                    s.recentIcon,
+                    {
+                      backgroundColor:
+                        tx.type === 'income' ? colors.incomeBg : colors.primarySoftBg,
+                    },
+                  ]}
+                >
+                  <Icon
+                    name={tx.categoryIcon || 'tag'}
+                    size={16}
+                    color={tx.type === 'income' ? colors.incomeText : colors.primaryText}
+                  />
+                </View>
+                <View style={{ flex: 1, marginRight: 8 }}>
+                  <Text style={[s.recentTitle, { color: colors.text }]} numberOfLines={1}>
+                    {tx.note || tx.categoryName}
+                  </Text>
+                  <Text style={[s.recentSub, { color: colors.muted }]} numberOfLines={1}>
+                    {tx.categoryName} • {tx.date.split('-').reverse().join('/')}
+                  </Text>
+                </View>
+                <Text
+                  style={[
+                    s.recentAmt,
+                    TABULAR_NUMS,
+                    { color: tx.type === 'expense' ? colors.overBudget : colors.incomeText },
+                  ]}
+                >
+                  {formatCurrency(tx.amount, currency)}
+                </Text>
+              </TouchableOpacity>
+            ))}
+          </View>
         )}
       </ScrollView>
-
-      <FloatingAddButton onPress={() => navigation.navigate('AddEditTransaction')} />
     </View>
   );
 };
 
+function WeeklyBarsCard({
+  weekly,
+  currency,
+}: {
+  weekly: BudgetPeriodWeeklyAnalyticsResponse;
+  currency: string;
+}) {
+  const { colors, isDark } = useTheme();
+  const maxVal = Math.max(
+    1,
+    ...weekly.weeks.map((w) => Math.max(Number(w.total_expense || 0), Number(w.total_income || 0))),
+  );
+  const maxExpense = Math.max(0, ...weekly.weeks.map((w) => Number(w.total_expense || 0)));
+
+  return (
+    <View
+      style={[
+        s.weeklyCard,
+        !isDark && SHADOWS.card,
+        { backgroundColor: colors.card, borderColor: colors.border },
+      ]}
+    >
+      <View style={s.weeklyHeader}>
+        <View style={s.weeklyTitleRow}>
+          <Icon name="bar-chart-3" size={16} color={colors.primaryText} />
+          <Text style={[s.weeklyTitle, { color: colors.text }]}>Chi tiêu theo tuần</Text>
+        </View>
+        <View style={s.legendRow}>
+          <View style={s.legendItem}>
+            <View style={[s.legendDot, { backgroundColor: colors.safe }]} />
+            <Text style={[s.legendText, { color: colors.muted }]}>Thu</Text>
+          </View>
+          <View style={s.legendItem}>
+            <View style={[s.legendDot, { backgroundColor: colors.overBudget }]} />
+            <Text style={[s.legendText, { color: colors.muted }]}>Chi</Text>
+          </View>
+        </View>
+      </View>
+
+      <Text style={[s.weeklyAvg, TABULAR_NUMS, { color: colors.muted }]}>
+        Trung bình tuần: {formatCurrency(weekly.average_weekly_expense, currency)}
+      </Text>
+
+      <View style={[s.barsRow, { borderBottomColor: colors.border }]}>
+        {weekly.weeks.map((w) => {
+          const expVal = Number(w.total_expense || 0);
+          const incVal = Number(w.total_income || 0);
+          const expH = Math.max(4, Math.round((expVal / maxVal) * 76));
+          const incH = Math.max(4, Math.round((incVal / maxVal) * 76));
+          const isPeak = maxExpense > 0 && expVal === maxExpense;
+          return (
+            <View
+              key={w.week}
+              style={[
+                s.barCol,
+                isPeak && {
+                  backgroundColor: colors.primarySoftBg,
+                  borderColor: colors.primaryBorder,
+                  borderWidth: 1,
+                },
+              ]}
+            >
+              <View style={s.barTrack}>
+                <View
+                  style={[
+                    s.barFill,
+                    { height: incH, backgroundColor: colors.safe },
+                  ]}
+                />
+                <View
+                  style={[
+                    s.barFill,
+                    { height: expH, backgroundColor: colors.overBudget },
+                  ]}
+                />
+              </View>
+              <Text style={[s.barLabel, { color: isPeak ? colors.primaryText : colors.textSecondary }]}>
+                {w.label}
+              </Text>
+              <Text style={[s.barRange, TABULAR_NUMS, { color: colors.muted }]} numberOfLines={1}>
+                {formatNumberOnly(expVal, currency)}
+              </Text>
+            </View>
+          );
+        })}
+      </View>
+    </View>
+  );
+}
+
 const s = StyleSheet.create({
-  container: { flex: 1, backgroundColor: COLORS.background },
-  scroll: { padding: 16, paddingBottom: 90 },
-  summaryCard: {
-    backgroundColor: COLORS.card,
-    borderRadius: RADII.card,
-    padding: 20,
-    marginBottom: 20,
-    shadowColor: '#1E2233',
-    shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.05,
-    shadowRadius: 14,
-    elevation: 3,
+  container: { flex: 1 },
+  scroll: { padding: 16, paddingBottom: 96 },
+  errorBox: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    borderWidth: 1,
+    borderRadius: RADII.button,
+    padding: 12,
+    marginBottom: 14,
   },
-  summaryTitle: { fontSize: 15, fontWeight: '600', color: COLORS.text, marginBottom: 8 },
-  summaryAmount: { fontSize: 28, fontWeight: '800', color: COLORS.text, marginBottom: 16 },
-  currency: { fontSize: 16, fontWeight: '500', color: COLORS.muted },
-  metricsRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
-  subLabel: { fontSize: 12, color: COLORS.muted, marginBottom: 2 },
-  subValue: { fontSize: 14, fontWeight: '700', color: COLORS.text },
-  sectionHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 14 },
-  sectionTitle: { fontSize: 17, fontWeight: '700', color: COLORS.text },
-  emptyCard: {
-    backgroundColor: COLORS.card,
+  errorText: { flex: 1, fontSize: 13, fontWeight: '500' },
+  retryBtn: { paddingHorizontal: 12, paddingVertical: 6, borderRadius: 8 },
+  retryText: { color: '#FFFFFF', fontSize: 12, fontWeight: '700' },
+  skeletonCard: {
     borderRadius: RADII.card,
+    borderWidth: 1,
+    padding: 36,
+    alignItems: 'center',
+    gap: 10,
+    marginBottom: 16,
+  },
+  skeletonLabel: { fontSize: 13 },
+  heroCard: {
+    borderRadius: 20,
+    padding: 18,
+    marginBottom: 12,
+    shadowColor: '#0F1D3A',
+    shadowOffset: { width: 0, height: 10 },
+    shadowOpacity: 0.22,
+    shadowRadius: 20,
+    elevation: 6,
+  },
+  heroLabel: { color: '#DBEAFE', fontSize: 12, fontWeight: '600' },
+  heroForecastPill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    backgroundColor: 'rgba(255,255,255,0.14)',
+    paddingHorizontal: 9,
+    paddingVertical: 4,
+    borderRadius: RADII.pill,
+  },
+  heroForecastText: { color: '#FFFFFF', fontSize: 10, fontWeight: '700' },
+  heroAmount: { color: '#FFFFFF', fontSize: 28, fontWeight: '800', letterSpacing: -0.6 },
+  heroUnit: { color: '#BFDBFE', fontSize: 15, fontWeight: '600' },
+  heroPctPill: {
+    backgroundColor: 'rgba(255,255,255,0.16)',
+    paddingHorizontal: 9,
+    paddingVertical: 4,
+    borderRadius: RADII.pill,
+  },
+  heroPctText: { color: '#FFFFFF', fontSize: 11, fontWeight: '800' },
+  heroMetaRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    marginBottom: 14,
+  },
+  heroMetaText: { color: '#DBEAFE', fontSize: 11, fontWeight: '500' },
+  heroStrip: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: 'rgba(255,255,255,0.10)',
+    borderRadius: 14,
+    paddingVertical: 10,
+    paddingHorizontal: 10,
+  },
+  heroStripItem: { flex: 1, alignItems: 'center' },
+  heroStripDivider: { width: 1, height: 26, backgroundColor: 'rgba(255,255,255,0.16)' },
+  heroStripLabel: { color: '#BFDBFE', fontSize: 10, marginBottom: 2 },
+  heroStripVal: { color: '#FFFFFF', fontSize: 12, fontWeight: '700' },
+  insightBanner: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    borderWidth: 1,
+    borderRadius: 14,
+    paddingHorizontal: 14,
+    paddingVertical: 12,
+    marginBottom: 14,
+  },
+  insightText: { flex: 1, fontSize: 12, lineHeight: 17, fontWeight: '500' },
+  recentCard: {
+    borderRadius: RADII.card,
+    borderWidth: 1,
+    paddingHorizontal: 14,
+    marginBottom: 12,
+  },
+  recentRow: { flexDirection: 'row', alignItems: 'center', paddingVertical: 12 },
+  recentIcon: {
+    width: 36,
+    height: 36,
+    borderRadius: 11,
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginRight: 11,
+  },
+  recentTitle: { fontSize: 13, fontWeight: '700', marginBottom: 2 },
+  recentSub: { fontSize: 11 },
+  recentAmt: { fontSize: 13, fontWeight: '700' },
+  summaryCard: {
+    borderRadius: RADII.card,
+    borderWidth: 1,
+    padding: 18,
+    marginBottom: 14,
+  },
+  summaryTop: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    marginBottom: 8,
+    gap: 8,
+  },
+  summaryTitle: { fontSize: 13, fontWeight: '600' },
+  forecastChip: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    paddingHorizontal: 9,
+    paddingVertical: 4,
+    borderRadius: RADII.pill,
+    borderWidth: 1,
+  },
+  forecastText: { fontSize: 11, fontWeight: '700' },
+  summaryAmountRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 8,
+    marginBottom: 14,
+  },
+  summaryAmount: { fontSize: 28, fontWeight: '800', letterSpacing: -0.5 },
+  currency: { fontSize: 15, fontWeight: '600' },
+  metricsRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
+  subLabel: { fontSize: 11, marginBottom: 2 },
+  subValue: { fontSize: 15, fontWeight: '700' },
+  cashStrip: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    marginTop: 14,
+    paddingTop: 12,
+    borderTopWidth: StyleSheet.hairlineWidth,
+  },
+  cashItem: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: 9 },
+  cashIconWrap: {
+    width: 30,
+    height: 30,
+    borderRadius: 9,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  cashDivider: { width: StyleSheet.hairlineWidth, height: 34, marginHorizontal: 10 },
+  cashLabel: { fontSize: 11 },
+  cashValue: { fontSize: 13, fontWeight: '700' },
+  weeklyCard: {
+    borderRadius: RADII.card,
+    borderWidth: 1,
+    padding: 16,
+    marginBottom: 14,
+  },
+  weeklyHeader: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    marginBottom: 4,
+  },
+  weeklyTitleRow: { flexDirection: 'row', alignItems: 'center', gap: 6 },
+  weeklyTitle: { fontSize: 14, fontWeight: '700' },
+  legendRow: { flexDirection: 'row', alignItems: 'center', gap: 10 },
+  legendItem: { flexDirection: 'row', alignItems: 'center', gap: 4 },
+  legendDot: { width: 7, height: 7, borderRadius: 4 },
+  legendText: { fontSize: 11, fontWeight: '500' },
+  weeklyAvg: { fontSize: 11, marginBottom: 12 },
+  barsRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    gap: 6,
+    paddingBottom: 6,
+    borderBottomWidth: StyleSheet.hairlineWidth,
+  },
+  barCol: {
+    flex: 1,
+    alignItems: 'center',
+    borderRadius: 10,
+    paddingVertical: 8,
+    paddingHorizontal: 2,
+  },
+  barTrack: {
+    height: 80,
+    flexDirection: 'row',
+    alignItems: 'flex-end',
+    justifyContent: 'center',
+    gap: 4,
+    marginBottom: 6,
+  },
+  barFill: { width: 11, borderRadius: 5 },
+  barLabel: { fontSize: 11, fontWeight: '700' },
+  barRange: { fontSize: 10, marginTop: 1 },
+  goalsCard: {
+    borderRadius: RADII.card,
+    borderWidth: 1,
+    padding: 14,
+    marginBottom: 18,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+  },
+  goalsIcon: {
+    width: 40,
+    height: 40,
+    borderRadius: 12,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  goalsTitle: { fontSize: 14, fontWeight: '700', marginBottom: 2 },
+  goalsSub: { fontSize: 12 },
+  sectionHeader: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    marginBottom: 12,
+  },
+  sectionTitle: { fontSize: 16, fontWeight: '700' },
+  linkBtn: { flexDirection: 'row', alignItems: 'center', gap: 2 },
+  linkText: { fontSize: 13, fontWeight: '600' },
+  emptyCard: {
+    borderRadius: RADII.card,
+    borderWidth: 1,
     padding: 24,
     alignItems: 'center',
-    marginBottom: 20,
+    marginBottom: 16,
   },
-  emptyTitle: { fontSize: 17, fontWeight: '700', color: COLORS.text, marginBottom: 8 },
-  emptySub: { fontSize: 13, color: COLORS.muted, textAlign: 'center', lineHeight: 18 },
+  emptyIcon: {
+    width: 52,
+    height: 52,
+    borderRadius: 16,
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginBottom: 12,
+  },
+  emptyTitle: { fontSize: 16, fontWeight: '700', marginBottom: 6 },
+  emptySub: { fontSize: 13, textAlign: 'center', lineHeight: 19 },
+  miniEmpty: {
+    borderRadius: RADII.card,
+    borderWidth: 1,
+    padding: 20,
+    alignItems: 'center',
+  },
   emptyBtn: {
     marginTop: 16,
-    backgroundColor: COLORS.primary,
     paddingHorizontal: 20,
     paddingVertical: 12,
     borderRadius: RADII.button,
   },
-  emptyBtnText: { color: '#FFF', fontWeight: '700', fontSize: 14 },
-  errorText: { color: COLORS.overBudget, marginBottom: 12, fontSize: 13 },
+  emptyBtnText: { color: '#FFFFFF', fontWeight: '700', fontSize: 14 },
 });

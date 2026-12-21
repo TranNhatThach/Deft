@@ -1,7 +1,8 @@
 /**
- * SettingsScreen — Profile, display name edit, logout.
+ * SettingsScreen — Currency selector, dark mode, persisted notifications, change password,
+ * export data (Share), Privacy/Terms modals, and Danger-Zone Delete Account.
  */
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import {
   View,
   Text,
@@ -12,27 +13,173 @@ import {
   ActivityIndicator,
   Modal,
   TextInput,
+  Share,
+  KeyboardAvoidingView,
+  Platform,
 } from 'react-native';
+import { SUPPORTED_CURRENCIES } from '../../../shared/types';
 import { Header } from '../components/Header';
 import { Icon } from '../components/Icon';
 import { Toast } from '../components/Toast';
-import { COLORS, RADII } from '../constants/theme';
+import { LegalModal, LegalDocType } from '../components/LegalModal';
+import { RADII, SHADOWS, getCurrencyDisplayName } from '../constants/theme';
 import { useAuth } from '../context/AuthContext';
-import { updateMe } from '../api/services/userService';
-import { USE_MOCK } from '../api/apiClient';
+import { useTheme } from '../context/ThemeContext';
+import { useToast } from '../hooks/useToast';
+import {
+  changePassword,
+  exportMyData,
+  updateMe,
+} from '../api/services/userService';
+import { extractApiErrorMessage, getPasswordChecks } from '../api/mappers';
 
 export const SettingsScreen = ({ navigation }: any) => {
-  const { logout, user, updateUser } = useAuth();
-  const [pushEnabled, setPushEnabled] = useState(true);
+  const { logout, deleteAccount, user, updateUser } = useAuth();
+  const { colors, isDark, toggleTheme, packs, packId, setPackId } = useTheme();
+  const { toast, showToast } = useToast();
+
+  const [notifEnabled, setNotifEnabled] = useState(user?.notifications_enabled ?? true);
+  const [updatingNotif, setUpdatingNotif] = useState(false);
   const [loggingOut, setLoggingOut] = useState(false);
+  const [exporting, setExporting] = useState(false);
+
+  // Edit name
   const [showEditName, setShowEditName] = useState(false);
   const [displayName, setDisplayName] = useState(user?.display_name || '');
   const [saving, setSaving] = useState(false);
-  const [toast, setToast] = useState('');
 
-  const showMsg = (msg: string) => {
-    setToast(msg);
-    setTimeout(() => setToast(''), 3000);
+  // Currency modal
+  const [showCurrency, setShowCurrency] = useState(false);
+
+  // Change password modal
+  const [showChangePw, setShowChangePw] = useState(false);
+  const [currentPw, setCurrentPw] = useState('');
+  const [newPw, setNewPw] = useState('');
+  const [confirmPw, setConfirmPw] = useState('');
+
+  // Legal modal
+  const [legalDoc, setLegalDoc] = useState<LegalDocType>(null);
+
+  // Delete account modal
+  const [showDeleteModal, setShowDeleteModal] = useState(false);
+  const [deleteConfirmText, setDeleteConfirmText] = useState('');
+  const [deleting, setDeleting] = useState(false);
+
+  useEffect(() => {
+    setNotifEnabled(user?.notifications_enabled ?? true);
+  }, [user?.notifications_enabled]);
+
+  const handleSaveName = async () => {
+    const name = displayName.trim();
+    if (!name) {
+      showToast('Tên hiển thị không được trống.', 'error');
+      return;
+    }
+    setSaving(true);
+    try {
+      const updated = await updateMe({ display_name: name });
+      updateUser(updated);
+      setShowEditName(false);
+      showToast('Đã cập nhật tên hiển thị.', 'success');
+    } catch (err) {
+      showToast(extractApiErrorMessage(err, 'Cập nhật tên thất bại.'), 'error');
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const handleSelectCurrency = async (currency: string) => {
+    setSaving(true);
+    try {
+      const updated = await updateMe({ currency });
+      updateUser(updated);
+      setShowCurrency(false);
+      showToast(`Đã đổi tiền tệ sang ${currency}.`, 'success');
+    } catch (err) {
+      showToast(extractApiErrorMessage(err, 'Không thể đổi đơn vị tiền tệ.'), 'error');
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const handleToggleNotifications = async (next: boolean) => {
+    const previous = notifEnabled;
+    setNotifEnabled(next);
+    setUpdatingNotif(true);
+    try {
+      const updated = await updateMe({ notifications_enabled: next });
+      updateUser(updated);
+      showToast(next ? 'Đã bật cảnh báo ngân sách.' : 'Đã tạm tắt cảnh báo ngân sách.', 'success');
+    } catch (err) {
+      setNotifEnabled(previous);
+      showToast(extractApiErrorMessage(err, 'Không lưu được tùy chọn thông báo.'), 'error');
+    } finally {
+      setUpdatingNotif(false);
+    }
+  };
+
+  const handleChangePassword = async () => {
+    if (!currentPw || !newPw || !confirmPw) {
+      showToast('Vui lòng nhập đầy đủ các trường mật khẩu.', 'error');
+      return;
+    }
+    if (!getPasswordChecks(newPw).isStrong) {
+      showToast(
+        'Mật khẩu mới cần tối thiểu 8 ký tự, gồm chữ hoa, chữ số và ký tự đặc biệt.',
+        'error',
+      );
+      return;
+    }
+    if (newPw !== confirmPw) {
+      showToast('Mật khẩu xác nhận không trùng khớp.', 'error');
+      return;
+    }
+
+    setSaving(true);
+    try {
+      await changePassword({ current_password: currentPw, new_password: newPw });
+      setShowChangePw(false);
+      setCurrentPw('');
+      setNewPw('');
+      setConfirmPw('');
+      showToast('Đã đổi mật khẩu. Vui lòng đăng nhập lại.', 'success');
+      await logout();
+    } catch (err) {
+      showToast(extractApiErrorMessage(err, 'Đổi mật khẩu thất bại.'), 'error');
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const handleExportData = async () => {
+    setExporting(true);
+    try {
+      const payload = await exportMyData();
+      const jsonText = JSON.stringify(payload, null, 2);
+      await Share.share({
+        title: 'Du-lieu-Deft-Finance.json',
+        message: jsonText,
+      });
+      showToast('Đã sẵn sàng xuất dữ liệu cá nhân.', 'success');
+    } catch (err) {
+      showToast(extractApiErrorMessage(err, 'Không xuất được dữ liệu.'), 'error');
+    } finally {
+      setExporting(false);
+    }
+  };
+
+  const handleDeleteAccount = async () => {
+    if (deleteConfirmText.trim().toUpperCase() !== 'XOA') {
+      showToast('Vui lòng nhập chính xác chữ XOA để xác nhận.', 'error');
+      return;
+    }
+    setDeleting(true);
+    try {
+      await deleteAccount();
+    } catch (err) {
+      showToast(extractApiErrorMessage(err, 'Xoá tài khoản thất bại.'), 'error');
+      setDeleting(false);
+    }
   };
 
   const handleLogout = async () => {
@@ -44,221 +191,698 @@ export const SettingsScreen = ({ navigation }: any) => {
     }
   };
 
-  const handleSaveName = async () => {
-    const name = displayName.trim();
-    if (!name) return showMsg('Tên hiển thị không được trống.');
-    setSaving(true);
-    try {
-      if (!USE_MOCK) {
-        const updated = await updateMe({ display_name: name });
-        updateUser(updated);
-      } else {
-        updateUser({ display_name: name });
-      }
-      setShowEditName(false);
-      showMsg('Đã cập nhật tên.');
-    } catch {
-      showMsg('Cập nhật thất bại.');
-    } finally {
-      setSaving(false);
-    }
-  };
-
   return (
-    <View style={s.container}>
-      <Toast message={toast} type="success" visible={!!toast} />
-      <Header title="Deft Finance" showBack onBackPress={() => navigation.goBack()} showSearch onSearchPress={() => {}} />
+    <View style={[s.container, { backgroundColor: colors.background }]}>
+      <Toast message={toast.message} type={toast.type} visible={toast.visible} />
+      <Header
+        title="Cá nhân"
+        showNotifications
+        onNotificationsPress={() => navigation.navigate('Notifications')}
+      />
 
       <ScrollView contentContainerStyle={s.scroll} showsVerticalScrollIndicator={false}>
-        <View style={s.profileCard}>
+        {/* Profile */}
+        <View
+          style={[
+            s.profileCard,
+            !isDark && SHADOWS.card,
+            { backgroundColor: colors.card, borderColor: colors.border },
+          ]}
+        >
           <View style={s.avatarWrap}>
-            <View style={s.avatarPlaceholder}>
-              <Text style={s.avatarInitial}>{(user?.display_name || '?')[0].toUpperCase()}</Text>
+            <View
+              style={[
+                s.avatarPlaceholder,
+                {
+                  backgroundColor: colors.primarySoftBg,
+                  borderColor: colors.primaryBorder,
+                  borderWidth: 2,
+                },
+              ]}
+            >
+              <Text style={[s.avatarInitial, { color: colors.primaryText }]}>
+                {(user?.display_name || '?')[0].toUpperCase()}
+              </Text>
             </View>
-            <TouchableOpacity style={s.editBadge} onPress={() => { setDisplayName(user?.display_name || ''); setShowEditName(true); }}>
-              <Icon name="pencil" size={12} color="#FFF" />
+            <TouchableOpacity
+              style={[
+                s.editBadge,
+                { backgroundColor: colors.primary, borderColor: colors.card },
+              ]}
+              onPress={() => {
+                setDisplayName(user?.display_name || '');
+                setShowEditName(true);
+              }}
+              hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+              accessibilityRole="button"
+              accessibilityLabel="Chỉnh sửa tên hiển thị"
+            >
+              <Icon name="pencil" size={12} color="#FFFFFF" />
             </TouchableOpacity>
           </View>
-          <Text style={s.userName}>{user?.display_name || '—'}</Text>
-          <Text style={s.userEmail}>{user?.email || '—'}</Text>
+          <Text style={[s.userName, { color: colors.text }]}>{user?.display_name || '—'}</Text>
+          <Text style={[s.userEmail, { color: colors.muted }]}>{user?.email || '—'}</Text>
+          <View style={s.profilePills}>
+            <View
+              style={[
+                s.profilePill,
+                { backgroundColor: colors.primarySoftBg, borderColor: colors.primaryBorder },
+              ]}
+            >
+              <Icon name="wallet" size={12} color={colors.primaryText} />
+              <Text style={[s.profilePillText, { color: colors.primaryText }]}>
+                {user?.currency || 'VND'}
+              </Text>
+            </View>
+            <View
+              style={[
+                s.profilePill,
+                {
+                  backgroundColor: notifEnabled ? colors.incomeBg : colors.subtle,
+                  borderColor: notifEnabled ? 'transparent' : colors.border,
+                },
+              ]}
+            >
+              <Icon
+                name={notifEnabled ? 'bell' : 'bell-off'}
+                size={12}
+                color={notifEnabled ? colors.incomeText : colors.muted}
+              />
+              <Text
+                style={[
+                  s.profilePillText,
+                  { color: notifEnabled ? colors.incomeText : colors.muted },
+                ]}
+              >
+                {notifEnabled ? 'Cảnh báo: Bật' : 'Cảnh báo: Tắt'}
+              </Text>
+            </View>
+          </View>
         </View>
 
-        <Text style={s.sectionTitle}>Tùy chọn hiển thị</Text>
-        <View style={s.group}>
+        {/* Display & Preferences */}
+        <Text style={[s.sectionTitle, { color: colors.muted }]}>HIỂN THỊ & DỮ LIỆU</Text>
+        <View
+          style={[
+            s.group,
+            !isDark && SHADOWS.card,
+            { backgroundColor: colors.card, borderColor: colors.border },
+          ]}
+        >
           <SettingRow
-            icon="creditCard"
+            icon="credit-card"
             title="Loại tiền tệ chính"
-            subtitle={user?.currency === 'VND' ? 'Việt Nam Đồng (VND)' : user?.currency || 'VND'}
+            subtitle={getCurrencyDisplayName(user?.currency || 'VND')}
+            onPress={() => setShowCurrency(true)}
+            showChevron
           />
-        </View>
-
-        <Text style={s.sectionTitle}>Thông báo</Text>
-        <View style={s.group}>
+          <Divider />
+          <SettingRow
+            icon={isDark ? 'moon' : 'sun'}
+            title="Giao diện tối"
+            subtitle={isDark ? 'Đang bật chế độ tối' : 'Đang bật chế độ sáng'}
+            toggle={isDark}
+            onToggle={() => toggleTheme()}
+          />
+          <Divider />
           <SettingRow
             icon="bell"
-            title="Thông báo trong app"
-            subtitle="Cảnh báo ngưỡng ngân sách (MVP)"
-            toggle={pushEnabled}
-            onToggle={setPushEnabled}
+            title="Cảnh báo ngân sách"
+            subtitle="Nhận thông báo khi chạm ngưỡng 50/70/80/100%"
+            toggle={notifEnabled}
+            onToggle={handleToggleNotifications}
+            disabled={updatingNotif}
+          />
+          <Divider />
+          <View style={{ paddingVertical: 12 }}>
+            <Text style={[s.rowTitle, { color: colors.text, marginBottom: 8 }]}>
+              Gói giao diện (ThemeSkin V2)
+            </Text>
+            <ScrollView horizontal showsHorizontalScrollIndicator={false}>
+              <View style={{ flexDirection: 'row', gap: 8 }}>
+                {packs.map((pack) => {
+                  const active = pack.id === packId;
+                  return (
+                    <TouchableOpacity
+                      key={pack.id}
+                      onPress={() => void setPackId(pack.id)}
+                      activeOpacity={0.8}
+                      accessibilityRole="button"
+                      accessibilityState={{ selected: active }}
+                      style={{
+                        paddingHorizontal: 12,
+                        paddingVertical: 8,
+                        borderRadius: RADII.button,
+                        borderWidth: active ? 2 : 1,
+                        borderColor: active ? colors.primary : colors.border,
+                        backgroundColor: active ? colors.primarySoftBg : colors.subtle,
+                        flexDirection: 'row',
+                        alignItems: 'center',
+                        gap: 6,
+                      }}
+                    >
+                      <View
+                        style={{
+                          width: 14,
+                          height: 14,
+                          borderRadius: 7,
+                          backgroundColor: pack.previewSwatches[1],
+                          borderWidth: 1,
+                          borderColor: pack.previewSwatches[0],
+                        }}
+                      />
+                      <Text
+                        style={{
+                          fontSize: 12,
+                          fontWeight: active ? '700' : '600',
+                          color: active ? colors.primaryText : colors.textSecondary,
+                        }}
+                      >
+                        {pack.shortLabel}
+                      </Text>
+                    </TouchableOpacity>
+                  );
+                })}
+              </View>
+            </ScrollView>
+          </View>
+        </View>
+
+        {/* Manage */}
+        <Text style={[s.sectionTitle, { color: colors.muted }]}>QUẢN LÝ</Text>
+        <View
+          style={[
+            s.group,
+            !isDark && SHADOWS.card,
+            { backgroundColor: colors.card, borderColor: colors.border },
+          ]}
+        >
+          <SettingRow
+            icon="tag"
+            title="Danh mục thu chi"
+            subtitle="Thêm, sửa, xoá danh mục và biểu tượng"
+            onPress={() => navigation.navigate('CategoryManagement')}
+            showChevron
+          />
+          <Divider />
+          <SettingRow
+            icon="piggy-bank"
+            title="Mục tiêu tiết kiệm"
+            subtitle="Quản lý quỹ dự phòng và tích lũy"
+            onPress={() => navigation.navigate('Goals')}
+            showChevron
           />
         </View>
 
-        <TouchableOpacity style={s.logoutBtn} activeOpacity={0.8} disabled={loggingOut} onPress={handleLogout}>
+        {/* Security & Privacy */}
+        <Text style={[s.sectionTitle, { color: colors.muted }]}>BẢO MẬT & PHÁP LÝ</Text>
+        <View
+          style={[
+            s.group,
+            !isDark && SHADOWS.card,
+            { backgroundColor: colors.card, borderColor: colors.border },
+          ]}
+        >
+          <SettingRow
+            icon="key-round"
+            title="Đổi mật khẩu"
+            subtitle="Cập nhật mật khẩu đăng nhập"
+            onPress={() => setShowChangePw(true)}
+            showChevron
+          />
+          <Divider />
+          <SettingRow
+            icon="download"
+            title="Xuất dữ liệu cá nhân"
+            subtitle="Tải hoặc chia sẻ bản sao JSON của bạn"
+            onPress={handleExportData}
+            loading={exporting}
+            showChevron
+          />
+          <Divider />
+          <SettingRow
+            icon="shield-check"
+            title="Chính sách quyền riêng tư"
+            onPress={() => setLegalDoc('privacy')}
+            showChevron
+          />
+          <Divider />
+          <SettingRow
+            icon="file-text"
+            title="Điều khoản sử dụng"
+            onPress={() => setLegalDoc('terms')}
+            showChevron
+          />
+        </View>
+
+        {/* Logout */}
+        <TouchableOpacity
+          style={[
+            s.logoutBtn,
+            { backgroundColor: colors.card, borderColor: colors.border },
+          ]}
+          activeOpacity={0.8}
+          disabled={loggingOut}
+          onPress={handleLogout}
+          accessibilityRole="button"
+          accessibilityLabel="Đăng xuất"
+        >
           {loggingOut ? (
-            <ActivityIndicator color={COLORS.overBudget} />
+            <ActivityIndicator color={colors.text} />
           ) : (
             <>
-              <Icon name="logOut" size={18} color={COLORS.overBudget} />
-              <Text style={s.logoutText}>Đăng xuất</Text>
+              <Icon name="log-out" size={18} color={colors.text} />
+              <Text style={[s.logoutText, { color: colors.text }]}>Đăng xuất</Text>
             </>
           )}
         </TouchableOpacity>
+
+        {/* Danger Zone */}
+        <TouchableOpacity
+          style={[
+            s.dangerBtn,
+            { backgroundColor: colors.expenseBg, borderColor: colors.expenseBorder },
+          ]}
+          activeOpacity={0.8}
+          onPress={() => {
+            setDeleteConfirmText('');
+            setShowDeleteModal(true);
+          }}
+          accessibilityRole="button"
+          accessibilityLabel="Xoá tài khoản vĩnh viễn"
+        >
+          <Icon name="trash-2" size={18} color={colors.overBudget} />
+          <Text style={[s.dangerText, { color: colors.overBudget }]}>
+            Xoá tài khoản & toàn bộ dữ liệu
+          </Text>
+        </TouchableOpacity>
       </ScrollView>
 
-      <Modal visible={showEditName} transparent animationType="slide">
-        <View style={s.modalOverlay}>
-          <View style={s.modalSheet}>
-            <Text style={s.modalTitle}>Đổi tên hiển thị</Text>
-            <TextInput style={s.fieldInput} value={displayName} onChangeText={setDisplayName} placeholder="Tên hiển thị" />
+      {/* Edit Name Modal */}
+      <Modal visible={showEditName} transparent animationType="slide" onRequestClose={() => setShowEditName(false)}>
+        <KeyboardAvoidingView
+          style={[s.modalOverlay, { backgroundColor: colors.overlay }]}
+          behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+        >
+          <View style={[s.modalSheet, { backgroundColor: colors.card, borderColor: colors.border }]}>
+            <Text style={[s.modalTitle, { color: colors.text }]}>Đổi tên hiển thị</Text>
+            <TextInput
+              style={[
+                s.fieldInput,
+                { backgroundColor: colors.inputBg, borderColor: colors.border, color: colors.text },
+              ]}
+              value={displayName}
+              onChangeText={setDisplayName}
+              placeholder="Tên hiển thị"
+              placeholderTextColor={colors.muted}
+            />
             <View style={s.modalActions}>
-              <TouchableOpacity style={s.cancelBtn} onPress={() => setShowEditName(false)}>
-                <Text style={s.cancelBtnText}>Huỷ</Text>
+              <TouchableOpacity
+                style={[s.cancelBtn, { borderColor: colors.border }]}
+                onPress={() => setShowEditName(false)}
+              >
+                <Text style={[s.cancelBtnText, { color: colors.text }]}>Huỷ</Text>
               </TouchableOpacity>
-              <TouchableOpacity style={s.saveBtn} disabled={saving} onPress={handleSaveName}>
-                {saving ? <ActivityIndicator color="#FFF" /> : <Text style={s.saveBtnText}>Lưu</Text>}
+              <TouchableOpacity
+                style={[s.saveBtn, !isDark && SHADOWS.primaryButton, { backgroundColor: colors.primary }]}
+                disabled={saving}
+                onPress={handleSaveName}
+              >
+                {saving ? <ActivityIndicator color="#FFFFFF" /> : <Text style={s.saveBtnText}>Lưu</Text>}
               </TouchableOpacity>
             </View>
           </View>
+        </KeyboardAvoidingView>
+      </Modal>
+
+      {/* Currency Picker Modal */}
+      <Modal visible={showCurrency} transparent animationType="slide" onRequestClose={() => setShowCurrency(false)}>
+        <View style={[s.modalOverlay, { backgroundColor: colors.overlay }]}>
+          <View style={[s.modalSheet, { backgroundColor: colors.card, borderColor: colors.border }]}>
+            <Text style={[s.modalTitle, { color: colors.text }]}>Chọn đơn vị tiền tệ</Text>
+            {SUPPORTED_CURRENCIES.map((cur) => {
+              const active = (user?.currency || 'VND').toUpperCase() === cur;
+              return (
+                <TouchableOpacity
+                  key={cur}
+                  style={[s.currencyRow, { borderBottomColor: colors.border }]}
+                  disabled={saving}
+                  onPress={() => handleSelectCurrency(cur)}
+                  accessibilityRole="button"
+                  accessibilityState={{ selected: active }}
+                >
+                  <Text style={[s.currencyText, { color: colors.text }]}>
+                    {getCurrencyDisplayName(cur)}
+                  </Text>
+                  {active ? <Icon name="check" size={18} color={colors.primaryText} /> : null}
+                </TouchableOpacity>
+              );
+            })}
+            <TouchableOpacity
+              style={[s.cancelBtn, { borderColor: colors.border, marginTop: 14, flex: 0 }]}
+              onPress={() => setShowCurrency(false)}
+            >
+              <Text style={[s.cancelBtnText, { color: colors.text }]}>Đóng</Text>
+            </TouchableOpacity>
+          </View>
         </View>
       </Modal>
+
+      {/* Change Password Modal */}
+      <Modal visible={showChangePw} transparent animationType="slide" onRequestClose={() => setShowChangePw(false)}>
+        <KeyboardAvoidingView
+          style={[s.modalOverlay, { backgroundColor: colors.overlay }]}
+          behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+        >
+          <View style={[s.modalSheet, { backgroundColor: colors.card, borderColor: colors.border }]}>
+            <Text style={[s.modalTitle, { color: colors.text }]}>Đổi mật khẩu</Text>
+            <Text style={[s.fieldLabel, { color: colors.muted }]}>Mật khẩu hiện tại</Text>
+            <TextInput
+              style={[
+                s.fieldInput,
+                { backgroundColor: colors.inputBg, borderColor: colors.border, color: colors.text },
+              ]}
+              value={currentPw}
+              onChangeText={setCurrentPw}
+              secureTextEntry
+              placeholder="Nhập mật khẩu hiện tại"
+              placeholderTextColor={colors.muted}
+            />
+            <Text style={[s.fieldLabel, { color: colors.muted }]}>Mật khẩu mới</Text>
+            <TextInput
+              style={[
+                s.fieldInput,
+                { backgroundColor: colors.inputBg, borderColor: colors.border, color: colors.text },
+              ]}
+              value={newPw}
+              onChangeText={setNewPw}
+              secureTextEntry
+              placeholder="≥ 8 ký tự, chữ hoa, số, ký tự đặc biệt"
+              placeholderTextColor={colors.muted}
+            />
+            <Text style={[s.fieldLabel, { color: colors.muted }]}>Xác nhận mật khẩu mới</Text>
+            <TextInput
+              style={[
+                s.fieldInput,
+                { backgroundColor: colors.inputBg, borderColor: colors.border, color: colors.text },
+              ]}
+              value={confirmPw}
+              onChangeText={setConfirmPw}
+              secureTextEntry
+              placeholder="Nhập lại mật khẩu mới"
+              placeholderTextColor={colors.muted}
+            />
+            <View style={s.modalActions}>
+              <TouchableOpacity
+                style={[s.cancelBtn, { borderColor: colors.border }]}
+                onPress={() => setShowChangePw(false)}
+              >
+                <Text style={[s.cancelBtnText, { color: colors.text }]}>Huỷ</Text>
+              </TouchableOpacity>
+              <TouchableOpacity
+                style={[s.saveBtn, !isDark && SHADOWS.primaryButton, { backgroundColor: colors.primary }]}
+                disabled={saving}
+                onPress={handleChangePassword}
+              >
+                {saving ? (
+                  <ActivityIndicator color="#FFFFFF" />
+                ) : (
+                  <Text style={s.saveBtnText}>Cập nhật</Text>
+                )}
+              </TouchableOpacity>
+            </View>
+          </View>
+        </KeyboardAvoidingView>
+      </Modal>
+
+      {/* Delete Account Danger Modal */}
+      <Modal visible={showDeleteModal} transparent animationType="slide" onRequestClose={() => setShowDeleteModal(false)}>
+        <KeyboardAvoidingView
+          style={[s.modalOverlay, { backgroundColor: colors.overlay }]}
+          behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+        >
+          <View style={[s.modalSheet, { backgroundColor: colors.card, borderColor: colors.border }]}>
+            <Text style={[s.modalTitle, { color: colors.overBudget }]}>
+              Xoá tài khoản vĩnh viễn
+            </Text>
+            <Text style={[s.modalDesc, { color: colors.textSecondary }]}>
+              Thao tác này không thể hoàn tác. Toàn bộ hồ sơ, danh mục, kỳ ngân sách, giao dịch,
+              mục tiêu tiết kiệm và thông báo sẽ bị xoá vĩnh viễn khỏi hệ thống.
+            </Text>
+            <Text style={[s.fieldLabel, { color: colors.muted }]}>
+              Nhập XOA để xác nhận xoá tài khoản
+            </Text>
+            <TextInput
+              style={[
+                s.fieldInput,
+                { backgroundColor: colors.inputBg, borderColor: colors.overBudget, color: colors.text },
+              ]}
+              value={deleteConfirmText}
+              onChangeText={setDeleteConfirmText}
+              autoCapitalize="characters"
+              placeholder="XOA"
+              placeholderTextColor={colors.muted}
+            />
+            <View style={s.modalActions}>
+              <TouchableOpacity
+                style={[s.cancelBtn, { borderColor: colors.border }]}
+                onPress={() => setShowDeleteModal(false)}
+              >
+                <Text style={[s.cancelBtnText, { color: colors.text }]}>Huỷ</Text>
+              </TouchableOpacity>
+              <TouchableOpacity
+                style={[s.saveBtn, { backgroundColor: colors.overBudget }]}
+                disabled={deleting}
+                onPress={handleDeleteAccount}
+              >
+                {deleting ? (
+                  <ActivityIndicator color="#FFFFFF" />
+                ) : (
+                  <Text style={s.saveBtnText}>Xoá vĩnh viễn</Text>
+                )}
+              </TouchableOpacity>
+            </View>
+          </View>
+        </KeyboardAvoidingView>
+      </Modal>
+
+      <LegalModal docType={legalDoc} onClose={() => setLegalDoc(null)} />
     </View>
   );
 };
 
-function SettingRow({ icon, title, subtitle, toggle, onToggle }: any) {
-  return (
+function Divider() {
+  const { colors } = useTheme();
+  return <View style={[s.divider, { backgroundColor: colors.border }]} />;
+}
+
+function SettingRow({
+  icon,
+  title,
+  subtitle,
+  toggle,
+  onToggle,
+  onPress,
+  showChevron,
+  disabled,
+  loading,
+}: {
+  icon: string;
+  title: string;
+  subtitle?: string;
+  toggle?: boolean;
+  onToggle?: (v: boolean) => void;
+  onPress?: () => void;
+  showChevron?: boolean;
+  disabled?: boolean;
+  loading?: boolean;
+}) {
+  const { colors } = useTheme();
+  const content = (
     <View style={s.settingRow}>
       <View style={s.rowLeft}>
-        <View style={s.rowIcon}>
-          <Icon name={icon} size={18} color={COLORS.primary} />
+        <View style={[s.rowIcon, { backgroundColor: colors.primarySoftBg }]}>
+          <Icon name={icon} size={17} color={colors.primaryText} />
         </View>
-        <View>
-          <Text style={s.rowTitle}>{title}</Text>
-          {subtitle && <Text style={s.rowSub}>{subtitle}</Text>}
+        <View style={{ flex: 1 }}>
+          <Text style={[s.rowTitle, { color: colors.text }]}>{title}</Text>
+          {subtitle ? (
+            <Text style={[s.rowSub, { color: colors.muted }]} numberOfLines={2}>
+              {subtitle}
+            </Text>
+          ) : null}
         </View>
       </View>
-      {toggle !== undefined && (
-        <Switch value={toggle} onValueChange={onToggle} trackColor={{ false: COLORS.border, true: '#25CE6A' }} thumbColor="#FFF" />
-      )}
+      {loading ? (
+        <ActivityIndicator size="small" color={colors.primary} />
+      ) : toggle !== undefined && onToggle ? (
+        <Switch
+          value={toggle}
+          disabled={disabled}
+          onValueChange={onToggle}
+          trackColor={{ false: colors.border, true: colors.safe }}
+          thumbColor="#FFFFFF"
+          accessibilityLabel={title}
+        />
+      ) : showChevron ? (
+        <Icon name="chevron-right" size={18} color={colors.muted} />
+      ) : null}
     </View>
   );
+
+  if (onPress) {
+    return (
+      <TouchableOpacity
+        activeOpacity={0.75}
+        onPress={onPress}
+        disabled={disabled || loading}
+        accessibilityRole="button"
+        accessibilityLabel={title}
+      >
+        {content}
+      </TouchableOpacity>
+    );
+  }
+  return content;
 }
 
 const s = StyleSheet.create({
-  container: { flex: 1, backgroundColor: COLORS.background },
+  container: { flex: 1 },
   scroll: { padding: 16, paddingBottom: 40 },
   profileCard: {
-    backgroundColor: COLORS.card,
     borderRadius: RADII.card,
+    borderWidth: 1,
     padding: 20,
     alignItems: 'center',
-    marginBottom: 24,
-    elevation: 2,
+    marginBottom: 20,
   },
-  avatarWrap: { position: 'relative', marginBottom: 12 },
+  avatarWrap: { position: 'relative', marginBottom: 10 },
   avatarPlaceholder: {
-    width: 72,
-    height: 72,
-    borderRadius: 36,
-    backgroundColor: '#EEF2FF',
+    width: 68,
+    height: 68,
+    borderRadius: 34,
     alignItems: 'center',
     justifyContent: 'center',
   },
-  avatarInitial: { fontSize: 28, fontWeight: '800', color: COLORS.primary },
+  avatarInitial: { fontSize: 26, fontWeight: '800' },
   editBadge: {
     position: 'absolute',
     bottom: 0,
     right: 0,
-    backgroundColor: COLORS.primary,
     width: 24,
     height: 24,
     borderRadius: 12,
     alignItems: 'center',
     justifyContent: 'center',
     borderWidth: 2,
-    borderColor: '#FFF',
   },
-  userName: { fontSize: 18, fontWeight: '800', color: COLORS.text, marginBottom: 2 },
-  userEmail: { fontSize: 13, color: COLORS.muted },
-  sectionTitle: { fontSize: 14, fontWeight: '700', color: COLORS.muted, marginBottom: 8, marginLeft: 4 },
+  userName: { fontSize: 17, fontWeight: '800', marginBottom: 2 },
+  userEmail: { fontSize: 13 },
+  profilePills: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    justifyContent: 'center',
+    gap: 8,
+    marginTop: 12,
+  },
+  profilePill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+    paddingHorizontal: 10,
+    paddingVertical: 4,
+    borderRadius: RADII.pill,
+    borderWidth: 1,
+  },
+  profilePillText: { fontSize: 11, fontWeight: '700' },
+  sectionTitle: { fontSize: 11, fontWeight: '700', letterSpacing: 0.7, marginBottom: 8, marginLeft: 4 },
   group: {
-    backgroundColor: COLORS.card,
     borderRadius: RADII.card,
-    paddingHorizontal: 16,
-    marginBottom: 20,
-    elevation: 1,
+    borderWidth: 1,
+    paddingHorizontal: 14,
+    marginBottom: 18,
   },
-  settingRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingVertical: 14 },
+  divider: { height: StyleSheet.hairlineWidth },
+  settingRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingVertical: 13,
+    gap: 8,
+  },
   rowLeft: { flexDirection: 'row', alignItems: 'center', flex: 1 },
   rowIcon: {
-    width: 36,
-    height: 36,
-    borderRadius: 18,
-    backgroundColor: '#EEF2FF',
+    width: 34,
+    height: 34,
+    borderRadius: 10,
     alignItems: 'center',
     justifyContent: 'center',
     marginRight: 12,
   },
-  rowTitle: { fontSize: 15, fontWeight: '700', color: COLORS.text, marginBottom: 2 },
-  rowSub: { fontSize: 12, color: COLORS.muted },
+  rowTitle: { fontSize: 14, fontWeight: '700', marginBottom: 1 },
+  rowSub: { fontSize: 12 },
   logoutBtn: {
-    backgroundColor: COLORS.card,
     borderRadius: RADII.button,
-    borderWidth: 1.5,
-    borderColor: '#FFC5CB',
-    paddingVertical: 14,
+    borderWidth: 1,
+    paddingVertical: 13,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
     gap: 8,
-    marginTop: 10,
+    marginBottom: 10,
   },
-  logoutText: { color: COLORS.overBudget, fontSize: 15, fontWeight: '800' },
-  modalOverlay: { flex: 1, backgroundColor: 'rgba(30,34,51,0.4)', justifyContent: 'flex-end' },
+  logoutText: { fontSize: 14, fontWeight: '700' },
+  dangerBtn: {
+    borderRadius: RADII.button,
+    borderWidth: 1,
+    paddingVertical: 13,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 8,
+  },
+  dangerText: { fontSize: 14, fontWeight: '700' },
+  modalOverlay: { flex: 1, justifyContent: 'flex-end' },
   modalSheet: {
-    backgroundColor: COLORS.card,
     borderTopLeftRadius: 20,
     borderTopRightRadius: 20,
+    borderWidth: 1,
     padding: 20,
     paddingBottom: 32,
   },
-  modalTitle: { fontSize: 18, fontWeight: '800', color: COLORS.text, marginBottom: 16 },
+  modalTitle: { fontSize: 17, fontWeight: '800', marginBottom: 12 },
+  modalDesc: { fontSize: 13, lineHeight: 19, marginBottom: 14 },
+  fieldLabel: { fontSize: 12, fontWeight: '600', marginBottom: 6 },
   fieldInput: {
     borderWidth: 1,
-    borderColor: COLORS.border,
     borderRadius: RADII.input,
     paddingHorizontal: 14,
     paddingVertical: 12,
-    fontSize: 16,
-    marginBottom: 20,
-    backgroundColor: '#FAFBFE',
+    fontSize: 15,
+    marginBottom: 14,
   },
-  modalActions: { flexDirection: 'row', gap: 12 },
+  currencyRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingVertical: 13,
+    borderBottomWidth: StyleSheet.hairlineWidth,
+  },
+  currencyText: { fontSize: 15, fontWeight: '600' },
+  modalActions: { flexDirection: 'row', gap: 12, marginTop: 4 },
   cancelBtn: {
     flex: 1,
     borderWidth: 1,
-    borderColor: COLORS.border,
     borderRadius: RADII.button,
     paddingVertical: 12,
     alignItems: 'center',
   },
-  cancelBtnText: { fontWeight: '700', color: COLORS.text },
+  cancelBtnText: { fontWeight: '700' },
   saveBtn: {
     flex: 1,
-    backgroundColor: COLORS.primary,
     borderRadius: RADII.button,
     paddingVertical: 12,
     alignItems: 'center',
   },
-  saveBtnText: { color: '#FFF', fontWeight: '700' },
+  saveBtnText: { color: '#FFFFFF', fontWeight: '700' },
 });

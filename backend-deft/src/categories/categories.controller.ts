@@ -8,6 +8,7 @@ import {
   Param,
   HttpCode,
   HttpStatus,
+  ParseUUIDPipe,
 } from '@nestjs/common';
 import { CategoriesService } from './categories.service';
 import { CreateCategoryDto } from './dto/create-category.dto';
@@ -34,7 +35,7 @@ export class CategoriesController {
   @Patch(':id')
   async update(
     @CurrentUser('userId') userId: string,
-    @Param('id') id: string,
+    @Param('id', new ParseUUIDPipe({ version: '4' })) id: string,
     @Body() dto: UpdateCategoryDto,
   ) {
     return this.categoriesService.update(userId, id, dto);
@@ -44,7 +45,7 @@ export class CategoriesController {
   @HttpCode(HttpStatus.NO_CONTENT)
   async remove(
     @CurrentUser('userId') userId: string,
-    @Param('id') id: string,
+    @Param('id', new ParseUUIDPipe({ version: '4' })) id: string,
   ) {
     await this.categoriesService.remove(userId, id);
   }

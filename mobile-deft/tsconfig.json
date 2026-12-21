@@ -9,5 +9,6 @@
     "paths": {
       "@shared/*": ["../shared/*"]
     }
-  }
+  },
+  "exclude": ["node_modules", "dist", ".expo", "web-build", "metro.config.js"]
 }

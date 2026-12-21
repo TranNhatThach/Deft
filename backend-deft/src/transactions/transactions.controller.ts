@@ -9,6 +9,7 @@ import {
   Query,
   HttpCode,
   HttpStatus,
+  ParseUUIDPipe,
 } from '@nestjs/common';
 import { TransactionsService } from './transactions.service';
 import { CreateTransactionDto } from './dto/create-transaction.dto';
@@ -31,7 +32,7 @@ export class TransactionsController {
   @Get(':id')
   async findOne(
     @CurrentUser('userId') userId: string,
-    @Param('id') id: string,
+    @Param('id', new ParseUUIDPipe({ version: '4' })) id: string,
   ) {
     return this.transactionsService.findOne(userId, id);
   }
@@ -47,7 +48,7 @@ export class TransactionsController {
   @Patch(':id')
   async update(
     @CurrentUser('userId') userId: string,
-    @Param('id') id: string,
+    @Param('id', new ParseUUIDPipe({ version: '4' })) id: string,
     @Body() dto: UpdateTransactionDto,
   ) {
     return this.transactionsService.update(userId, id, dto);
@@ -57,7 +58,7 @@ export class TransactionsController {
   @HttpCode(HttpStatus.NO_CONTENT)
   async remove(
     @CurrentUser('userId') userId: string,
-    @Param('id') id: string,
+    @Param('id', new ParseUUIDPipe({ version: '4' })) id: string,
   ) {
     await this.transactionsService.remove(userId, id);
   }

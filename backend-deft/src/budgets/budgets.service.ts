@@ -2,8 +2,10 @@ import {
   Injectable,
   NotFoundException,
   ForbiddenException,
+  BadRequestException,
 } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
+import { BudgetAlertsService } from '../common/services/budget-alerts.service';
 import { UpsertBudgetDto } from './dto/upsert-budget.dto';
 import { UpdateBudgetDto } from './dto/update-budget.dto';
 import { CreateBudgetDto } from './dto/create-budget.dto';
@@ -11,36 +13,26 @@ import { formatCurrency } from '../common/utils/currency.util';
 
 @Injectable()
 export class BudgetsService {
-  constructor(private prisma: PrismaService) {}
+  constructor(
+    private prisma: PrismaService,
+    private budgetAlerts: BudgetAlertsService,
+  ) {}
 
-  private async getUserCurrency(userId: string): Promise<string> {
+  private async getUserPreferences(userId: string) {
     const user = await this.prisma.user.findUnique({
       where: { id: userId },
-      select: { currency: true },
+      select: { currency: true, notifications_enabled: true },
     });
-    return user?.currency || 'VND';
+    return {
+      currency: user?.currency || 'VND',
+      notificationsEnabled: user?.notifications_enabled ?? true,
+    };
   }
 
-  async findOne(userId: string, id: string) {
-    const [budget, currency] = await Promise.all([
-      this.prisma.budget.findUnique({
-        where: { id },
-        include: { budget_period: true, category: true },
-      }),
-      this.getUserCurrency(userId),
-    ]);
-
-    if (!budget) {
-      throw new NotFoundException('Ngân sách không tồn tại');
-    }
-    if (budget.budget_period.user_id !== userId) {
-      throw new ForbiddenException('Bạn không có quyền truy cập ngân sách này');
-    }
-
+  private serializeBudget(budget: any, currency: string) {
     const limit = Number(budget.limit_amount);
     const spent = Number(budget.spent_amount);
     const remaining = limit - spent;
-
     return {
       id: budget.id,
       budget_period_id: budget.budget_period_id,
@@ -52,6 +44,8 @@ export class BudgetsService {
       formatted_limit: formatCurrency(limit, currency),
       formatted_spent: formatCurrency(spent, currency),
       formatted_remaining: formatCurrency(remaining, currency),
+      ...(budget.created_at ? { created_at: budget.created_at.toISOString() } : {}),
+      ...(budget.updated_at ? { updated_at: budget.updated_at.toISOString() } : {}),
       category: budget.category
         ? {
             ...budget.category,
@@ -60,6 +54,25 @@ export class BudgetsService {
           }
         : undefined,
     };
+  }
+
+  async findOne(userId: string, id: string) {
+    const [budget, prefs] = await Promise.all([
+      this.prisma.budget.findUnique({
+        where: { id },
+        include: { budget_period: true, category: true },
+      }),
+      this.getUserPreferences(userId),
+    ]);
+
+    if (!budget) {
+      throw new NotFoundException('Ngân sách không tồn tại');
+    }
+    if (budget.budget_period.user_id !== userId) {
+      throw new ForbiddenException('Bạn không có quyền truy cập ngân sách này');
+    }
+
+    return this.serializeBudget(budget, prefs.currency);
   }
 
   async createBudget(userId: string, dto: CreateBudgetDto) {
@@ -70,9 +83,11 @@ export class BudgetsService {
   }
 
   async upsertBudget(userId: string, periodId: string, dto: UpsertBudgetDto) {
-    const period = await this.prisma.budgetPeriod.findUnique({
-      where: { id: periodId },
-    });
+    const [period, category, prefs] = await Promise.all([
+      this.prisma.budgetPeriod.findUnique({ where: { id: periodId } }),
+      this.prisma.category.findUnique({ where: { id: dto.category_id } }),
+      this.getUserPreferences(userId),
+    ]);
 
     if (!period) {
       throw new NotFoundException('Kỳ ngân sách không tồn tại');
@@ -80,79 +95,69 @@ export class BudgetsService {
     if (period.user_id !== userId) {
       throw new ForbiddenException('Bạn không có quyền quản lý kỳ ngân sách này');
     }
-
-    const category = await this.prisma.category.findUnique({
-      where: { id: dto.category_id },
-    });
-
+    if (period.status === 'closed') {
+      throw new BadRequestException('Không thể phân bổ ngân sách cho kỳ đã đóng');
+    }
     if (!category || category.user_id !== userId) {
       throw new NotFoundException('Danh mục không tồn tại hoặc không thuộc quyền quản lý');
     }
+    if (category.type !== 'expense') {
+      throw new BadRequestException('Chỉ có thể phân bổ ngân sách cho danh mục chi tiêu (expense)');
+    }
 
-    const currency = await this.getUserCurrency(userId);
-
-    // Calculate existing spent_amount from transactions in this period for category
-    const spentResult = await this.prisma.transaction.aggregate({
-      where: {
-        budget_period_id: periodId,
-        category_id: dto.category_id,
-        type: 'expense',
-      },
-      _sum: { amount: true },
-    });
-
-    const currentSpent = Number(spentResult._sum.amount || 0);
-
-    const budget = await this.prisma.budget.upsert({
-      where: {
-        budget_period_id_category_id: {
+    const budget = await this.prisma.$transaction(async (tx) => {
+      const spentResult = await tx.transaction.aggregate({
+        where: {
           budget_period_id: periodId,
           category_id: dto.category_id,
+          type: 'expense',
         },
-      },
-      update: {
-        limit_amount: dto.limit_amount,
-        spent_amount: currentSpent,
-      },
-      create: {
-        budget_period_id: periodId,
-        category_id: dto.category_id,
-        limit_amount: dto.limit_amount,
-        spent_amount: currentSpent,
-      },
-      include: { category: true },
+        _sum: { amount: true },
+      });
+      const currentSpent = Number(spentResult._sum.amount || 0);
+
+      const saved = await tx.budget.upsert({
+        where: {
+          budget_period_id_category_id: {
+            budget_period_id: periodId,
+            category_id: dto.category_id,
+          },
+        },
+        update: {
+          limit_amount: dto.limit_amount,
+          spent_amount: currentSpent,
+        },
+        create: {
+          budget_period_id: periodId,
+          category_id: dto.category_id,
+          limit_amount: dto.limit_amount,
+          spent_amount: currentSpent,
+        },
+        include: { category: true },
+      });
+
+      await this.budgetAlerts.recalculateAndAlert(tx, {
+        userId,
+        periodId,
+        categoryId: dto.category_id,
+        currency: prefs.currency,
+        notificationsEnabled: prefs.notificationsEnabled,
+      });
+
+      return saved;
     });
 
-    const limit = Number(budget.limit_amount);
-    const spent = Number(budget.spent_amount);
-    const remaining = limit - spent;
-
-    return {
-      id: budget.id,
-      budget_period_id: budget.budget_period_id,
-      category_id: budget.category_id,
-      limit_amount: limit,
-      spent_amount: spent,
-      percent_used: limit > 0 ? Math.round((spent / limit) * 100) : 0,
-      remaining_amount: remaining,
-      formatted_limit: formatCurrency(limit, currency),
-      formatted_spent: formatCurrency(spent, currency),
-      formatted_remaining: formatCurrency(remaining, currency),
-      category: budget.category
-        ? {
-            ...budget.category,
-            created_at: budget.category.created_at.toISOString(),
-            updated_at: budget.category.updated_at.toISOString(),
-          }
-        : undefined,
-    };
+    return this.serializeBudget(budget, prefs.currency);
   }
 
   async updateBudget(userId: string, id: string, dto: UpdateBudgetDto) {
-    const budget = await this.prisma.budget.findUnique({
-      where: { id },
-      include: { budget_period: true, category: true },
-    });
+    const [budget, prefs] = await Promise.all([
+      this.prisma.budget.findUnique({
+        where: { id },
+        include: { budget_period: true, category: true },
+      }),
+      this.getUserPreferences(userId),
+    ]);
 
     if (!budget) {
       throw new NotFoundException('Ngân sách không tồn tại');
@@ -160,40 +165,29 @@ export class BudgetsService {
     if (budget.budget_period.user_id !== userId) {
       throw new ForbiddenException('Bạn không có quyền chỉnh sửa ngân sách này');
     }
+    if (budget.budget_period.status === 'closed') {
+      throw new BadRequestException('Không thể chỉnh sửa ngân sách của kỳ đã đóng');
+    }
 
-    const currency = await this.getUserCurrency(userId);
+    const updated = await this.prisma.$transaction(async (tx) => {
+      const saved = await tx.budget.update({
+        where: { id },
+        data: { limit_amount: dto.limit_amount },
+        include: { category: true },
+      });
 
-    const updated = await this.prisma.budget.update({
-      where: { id },
-      data: {
-        limit_amount: dto.limit_amount,
-      },
-      include: { category: true },
+      await this.budgetAlerts.recalculateAndAlert(tx, {
+        userId,
+        periodId: budget.budget_period_id,
+        categoryId: budget.category_id,
+        currency: prefs.currency,
+        notificationsEnabled: prefs.notificationsEnabled,
+      });
+
+      return saved;
     });
 
-    const limit = Number(updated.limit_amount);
-    const spent = Number(updated.spent_amount);
-    const remaining = limit - spent;
-
-    return {
-      id: updated.id,
-      budget_period_id: updated.budget_period_id,
-      category_id: updated.category_id,
-      limit_amount: limit,
-      spent_amount: spent,
-      percent_used: limit > 0 ? Math.round((spent / limit) * 100) : 0,
-      remaining_amount: remaining,
-      formatted_limit: formatCurrency(limit, currency),
-      formatted_spent: formatCurrency(spent, currency),
-      formatted_remaining: formatCurrency(remaining, currency),
-      category: updated.category
-        ? {
-            ...updated.category,
-            created_at: updated.category.created_at.toISOString(),
-            updated_at: updated.category.updated_at.toISOString(),
-          }
-        : undefined,
-    };
+    return this.serializeBudget(updated, prefs.currency);
   }
 
   async remove(userId: string, id: string) {
@@ -208,9 +202,10 @@ export class BudgetsService {
     if (budget.budget_period.user_id !== userId) {
       throw new ForbiddenException('Bạn không có quyền xoá ngân sách này');
     }
+    if (budget.budget_period.status === 'closed') {
+      throw new BadRequestException('Không thể xoá ngân sách của kỳ đã đóng');
+    }
 
-    await this.prisma.budget.delete({
-      where: { id },
-    });
+    await this.prisma.budget.delete({ where: { id } });
   }
 }
