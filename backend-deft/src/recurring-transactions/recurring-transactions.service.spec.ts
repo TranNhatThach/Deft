@@ -1,5 +1,10 @@
 import { Test, TestingModule } from '@nestjs/testing';
-import { BadRequestException, ForbiddenException, NotFoundException } from '@nestjs/common';
+import {
+  BadRequestException,
+  ConflictException,
+  ForbiddenException,
+  NotFoundException,
+} from '@nestjs/common';
 import { validate } from 'class-validator';
 import { plainToInstance } from 'class-transformer';
 import {
@@ -52,6 +57,7 @@ describe('RecurringTransactionsService', () => {
         findUnique: jest.fn().mockResolvedValue(baseItem),
         create: jest.fn().mockResolvedValue(baseItem),
         update: jest.fn().mockImplementation(async ({ data }: any) => ({ ...baseItem, ...data })),
+        updateMany: jest.fn().mockResolvedValue({ count: 1 }),
         delete: jest.fn(),
       },
     };
@@ -98,7 +104,24 @@ describe('RecurringTransactionsService', () => {
     const res = await service.apply('u-1', 'rec-1');
     expect(res.transaction.amount).toBe(2500000);
     expect(res.recurring.next_due_date).toBe('2026-02-28');
+    expect(prismaMock.recurringTransaction.updateMany).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: expect.objectContaining({
+          id: 'rec-1',
+          user_id: 'u-1',
+          is_active: true,
+          next_due_date: baseItem.next_due_date,
+        }),
+      }),
+    );
     expect(alertsMock.recalculateAndAlert).toHaveBeenCalledTimes(1);
+  });
+
+  it('blocks concurrent double-apply race condition when conditional updateMany returns count=0', async () => {
+    prismaMock.recurringTransaction.updateMany.mockResolvedValueOnce({ count: 0 });
+    await expect(service.apply('u-1', 'rec-1')).rejects.toThrow(ConflictException);
+    expect(prismaMock.transaction.create).not.toHaveBeenCalled();
+    expect(alertsMock.recalculateAndAlert).not.toHaveBeenCalled();
   });
 
   it('blocks applying paused recurring items, missing open period, and foreign ownership', async () => {

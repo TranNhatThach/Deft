@@ -1,6 +1,6 @@
 # DEFT — Pre-Launch Audit & Verification Checklist
 
-**Ngày rà soát:** 2026-12-20  
+**Ngày rà soát:** 2026-12-22 (đối chiếu trên commit `d650a3a` + chu kỳ `product-evolution` `EVO-001`/`EVO-002`/`EVO-007`/`EVO-008` — Live Beta)  
 **Phạm vi:** `shared/`, `backend-deft/` (NestJS 10 + Prisma 5 + PostgreSQL 16), `web-deft/` (Vite 6 + React 19 + Tailwind CSS v4), `mobile-deft/` (Expo SDK 53 React Native), `schema.sql`, `docs/deft-trailer.html`.
 
 > **Ghi chú:** File này phân tách rõ:
@@ -13,12 +13,12 @@
 
 | Hạng mục | Kết quả | Lệnh / Bằng chứng |
 | :--- | :--- | :--- |
-| Đồng bộ `schema.sql` ↔ `backend-deft/prisma/schema.sql` | **PASS** | SHA-256 trùng khớp (`37861fd23e4e`) |
-| Prisma schema & Client | **PASS** | `npx prisma validate` (`0`), `npx prisma generate` (`0`) |
-| Shared contract strict typing | **PASS** | `tsc --noEmit ../shared/types.ts --strict` (`0`) |
-| Backend (`backend-deft`) | **PASS** | `npm run lint` (`0`), `npm test -- --no-cache` (`12/12 suites, 73/73 tests`), `npm run build` (`0`, `dist/main.js`) |
-| Web Plane UI (`web-deft`) | **PASS** | `npm run lint` (`0`), `npm test` (`7/7 files, 23/23 tests`), `npm run build` (`0`), `npm audit --omit=dev` (**0 vulns**) |
-| Mobile (`mobile-deft`) | **PASS** | `npm run lint` (`0`), `npm test` (`7/7 suites, 20/20 tests`), `npx expo export --platform web` (`0`) |
+| Đồng bộ `schema.sql` ↔ `backend-deft/prisma/schema.sql` | **PASS** | SHA-256 trùng khớp (`A06E06DB...82A204`) |
+| Prisma schema & Client | **PASS** | Đã kiểm định (`2026-12-20`, schema giữ nguyên sau `d650a3a`) |
+| Shared contract strict typing | **PASS** | Biên dịch qua `tsc --noEmit` cả 3 app (`0`) |
+| Backend (`backend-deft`) | **PASS** | `npm run lint` (`0`), `npm test -- --no-cache` (`13/13 suites, 89/89 tests`), `npm run build` (`0`) |
+| Web Plane UI (`web-deft`) | **PASS** | `npm run lint` (`0`), `npm test` (`11/11 files, 45/45 tests`), `npm run build` (`0`), `npm audit --omit=dev` (**0 vulns**) |
+| Mobile (`mobile-deft`) | **PASS** | `npm run lint` (`0`), `npm test` (`9/9 suites, 27/27 tests`) |
 | Static Hygiene Scan (`src/**` cả 3 app) | **PASS** | `Math.random`: **0**, `innerHTML`/`dangerouslySetInnerHTML`: **0**, `window.alert`: **0**, `origin: true`: **0**, fake claims: **0**, emojis: **0** |
 | Git secret safety | **PASS** | `backend-deft/.env`, `web-deft/.env`, `mobile-deft/.env` đều bị `.gitignore` chặn |
 | 3D Showcase Trailer | **PASS** | `docs/deft-trailer.html` (`0` emojis, JS syntax OK) |
@@ -35,7 +35,8 @@
 - [x] Xuất toàn bộ dữ liệu cá nhân (`GET /users/me/export` không kèm `password_hash` / `refresh_tokens`).
 - [x] Xóa tài khoản vĩnh viễn (`DELETE /users/me`) xóa FK-safe toàn bộ bảng con trong `$transaction`.
 - [ ] **Smoke test live E2E:** Đăng ký → Đăng nhập → Refresh → Đổi mật khẩu → Đăng nhập lại → Xuất JSON → Xóa tài khoản trên PostgreSQL thật.
-- [ ] **Quên mật khẩu qua email (Post-MVP):** Hiện hiển thị hướng dẫn liên hệ hỗ trợ vì chưa tích hợp dịch vụ gửi email.
+- [x] Quên/Đặt lại mật khẩu (`POST /auth/forgot-password`, `POST /auth/reset-password` + `PasswordResetToken` + Resend HTTP API trong `mail.service.ts`) đã hoàn thiện cả Backend, Web (`AuthPage.tsx`) và Mobile (`LoginScreen.tsx`).
+- [ ] **Kiểm chứng live Resend:** Cấu hình `RESEND_API_KEY` & `MAIL_FROM` trên môi trường production và test gửi email thực tế.
 
 ### 2.2 Danh mục Thu/Chi (`CategoriesModule`)
 - [x] CRUD đầy đủ (`GET/POST/PATCH/DELETE /categories`), chặn trùng `(user_id, name, type)`.
@@ -84,15 +85,18 @@
 - [x] `ParseUUIDPipe({ version: '4' })` trên toàn bộ `:id`; `HttpExceptionFilter` chuẩn hóa mã lỗi (`400/401/403/404/409/429`) không lộ stack/SQL.
 - [x] `Dockerfile` chạy user non-root `USER node` + `HEALTHCHECK /health`; `docker-compose.yml` bind Postgres về `127.0.0.1:5432` và bỏ fallback mật khẩu yếu; đã bỏ dòng `version` lỗi thời.
 - [x] Cấu hình Cloudflare Pages sẵn sàng (`web-deft/public/_headers`, `_redirects`), Netlify (`web-deft/netlify.toml`), Expo EAS (`mobile-deft/eas.json`).
+- [x] **Giao dịch định kỳ (`RecurringTransactionsModule`):** CRUD + ghi nhận 1 chạm (`POST /recurring-transactions/:id/apply`), có UI đầy đủ trên Web (`RecurringBillsPanel`, `DueRecurringBanner` tại Overview) và Mobile (`DashboardScreen`, `BudgetScreen`).
+- [x] **Lưu token phần cứng trên Mobile:** `mobile-deft/src/utils/secureStorage.ts` đã dùng `expo-secure-store` (Keychain/Keystore) trên thiết bị native kèm tự động di chuyển token cũ từ `AsyncStorage`.
+- [x] **CSP Production trên Web:** `web-deft/public/_headers` đã cập nhật `connect-src` sang `https://deft-backend-production.up.railway.app` và `https://*.deft.app` (không còn `http://localhost:3000`).
 - [ ] **Trước public launch (Cloudflare / Production Edge):**
-  - Thay `http://localhost:3000` trong `web-deft/public/_headers` CSP bằng domain backend HTTPS chính thức và cấu hình `VITE_API_URL`.
+  - Xác nhận `VITE_API_URL` khớp domain HTTPS production và kiểm tra thực tế Cloudflare Pages / Netlify headers.
   - Bật `TURNSTILE_SECRET_KEY` (prod Web) + `VITE_TURNSTILE_SITE_KEY` và phối hợp giải pháp attestation cho Mobile nếu ép buộc Turnstile.
-  - Bật `TRUST_PROXY=true` khi backend chạy sau Cloudflare / Render / Koyeb reverse proxy.
-  - Đấu `PrismaService.withUserRls` với DB role non-superuser để kích hoạt defense-in-depth `FORCE ROW LEVEL SECURITY` ở tầng Postgres.
-  - Nâng cấp lưu token Mobile từ `AsyncStorage` sang `expo-secure-store`, và cân nhắc chuyển Web `refresh_token` sang `httpOnly; Secure; SameSite=Lax` cookie.
+  - Bật `TRUST_PROXY=true` khi backend chạy sau Cloudflare / Render / Railway reverse proxy.
+  - Đấu `PrismaService.withUserRls` với DB role non-superuser để kích hoạt defense-in-depth `FORCE ROW LEVEL SECURITY` ở tầng Postgres (đã bật cho 7 bảng người dùng trong `schema.sql`).
+  - Cân nhắc chuyển Web `refresh_token` sang `httpOnly; Secure; SameSite=Lax` cookie.
 - [ ] **Quét lỗ hổng dependency (`npm audit --omit=dev`):**
   - `web-deft`: **0 vulnerabilities** (sạch).
-  - `backend-deft`: 18 cảnh báo (`node-tar` qua `bcrypt@5.x`) → lên lịch PR nâng `bcrypt@6.0.0` + test (không chạy `--force` mù).
+  - `backend-deft`: đã vá non-breaking giảm từ `18 -> 13` cảnh báo (đã vá **Critical `proxy-addr@2.0.8` IP spoofing**, **High `brace-expansion@1.1.22`**, `qs`, `semver`); còn lại chủ yếu `tar` install-time qua `bcrypt@5.x` và chuỗi NestJS 10 -> 12 → lên lịch PR nâng cấp riêng (không chạy `--force` mù).
   - `mobile-deft`: 56 cảnh báo (chuỗi Expo SDK 53 / Metro / `ws`) → lên lịch PR nâng Expo SDK riêng.
 
 ---

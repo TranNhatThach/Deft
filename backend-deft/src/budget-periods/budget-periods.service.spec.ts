@@ -35,7 +35,7 @@ describe('BudgetPeriodsService', () => {
         delete: jest.fn(),
       },
       budget: { findMany: jest.fn(), upsert: jest.fn() },
-      transaction: { aggregate: jest.fn(), findMany: jest.fn() },
+      transaction: { aggregate: jest.fn(), groupBy: jest.fn(), findMany: jest.fn() },
     };
 
     const module: TestingModule = await Test.createTestingModule({
@@ -132,9 +132,13 @@ describe('BudgetPeriodsService', () => {
           category: { id: 'c-1', name: 'Ăn uống', type: 'expense', created_at: new Date(), updated_at: new Date() },
         },
       ]);
-    prismaMock.transaction.aggregate.mockResolvedValue({ _sum: { amount: 500000 } });
+    prismaMock.transaction.groupBy.mockResolvedValue([
+      { category_id: 'c-1', _sum: { amount: 500000 } },
+    ]);
 
     const copied = await service.copyBudgetsFromPeriod('user-1', 'bp-1', 'bp-src');
+    expect(prismaMock.transaction.groupBy).toHaveBeenCalledTimes(1);
+    expect(prismaMock.transaction.aggregate).not.toHaveBeenCalled();
     expect(prismaMock.budget.upsert).toHaveBeenCalledTimes(1);
     expect(copied[0].limit_amount).toBe(3000000);
     expect(copied[0].spent_amount).toBe(500000);
@@ -195,6 +199,10 @@ describe('BudgetPeriodsService', () => {
     ]);
 
     const analytics = await service.getWeeklyAnalytics('user-1', 'bp-1');
+    const findManyArgs = prismaMock.transaction.findMany.mock.calls[0][0];
+    expect(findManyArgs.select).toBeDefined();
+    expect(findManyArgs.select.receipt_image).toBeUndefined();
+    expect(findManyArgs.include).toBeUndefined();
     expect(analytics.weeks).toHaveLength(4);
     expect(analytics.weeks[0].total_income).toBe(2000000);
     expect(analytics.weeks[0].total_expense).toBe(1000000);

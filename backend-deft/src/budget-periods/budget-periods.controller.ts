@@ -10,6 +10,7 @@ import {
   HttpStatus,
   ParseUUIDPipe,
 } from '@nestjs/common';
+import { Throttle } from '@nestjs/throttler';
 import { BudgetPeriodsService } from './budget-periods.service';
 import { BudgetsService } from '../budgets/budgets.service';
 import { CreateBudgetPeriodDto } from './dto/create-budget-period.dto';
@@ -95,6 +96,7 @@ export class BudgetPeriodsController {
   }
 
   @Post(':id/copy-budgets')
+  @Throttle({ default: { limit: 10, ttl: 60000 } })
   async copyBudgets(
     @CurrentUser('userId') userId: string,
     @Param('id', new ParseUUIDPipe({ version: '4' })) id: string,

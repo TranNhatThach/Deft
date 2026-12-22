@@ -192,4 +192,30 @@ describe('API client 401 refresh interceptor', () => {
     expect(refreshCalls).toBe(0);
     expect(onFailure).not.toHaveBeenCalled();
   });
+
+  it('negative: 401 on /auth/forgot-password and /auth/reset-password never triggers /auth/refresh', async () => {
+    setSessionTokens(null, 'stale-refresh');
+    const onFailure = vi.fn();
+    registerAuthFailureHandler(onFailure);
+    let refreshCalls = 0;
+
+    const adapter: AxiosAdapter = async (config) => {
+      if (config.url?.includes(API_PATHS.AUTH.REFRESH)) {
+        refreshCalls += 1;
+      }
+      throw makeHttpError(config, 401, { message: 'Token đặt lại mật khẩu không hợp lệ' });
+    };
+
+    const client = createApiClient('');
+    client.defaults.adapter = adapter;
+
+    await expect(
+      client.post(API_PATHS.AUTH.RESET_PASSWORD, { token: 'bad', new_password: 'NewStrong1!' }),
+    ).rejects.toThrow();
+    await expect(
+      client.post(API_PATHS.AUTH.FORGOT_PASSWORD, { email: 'a@b.com' }),
+    ).rejects.toThrow();
+    expect(refreshCalls).toBe(0);
+    expect(onFailure).not.toHaveBeenCalled();
+  });
 });

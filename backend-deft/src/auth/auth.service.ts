@@ -23,6 +23,8 @@ import { PRIVACY_POLICY_VERSION } from '../common/constants';
 
 const DEFAULT_REFRESH_MS = 7 * 24 * 60 * 60 * 1000;
 const PASSWORD_RESET_TTL_MS = 30 * 60 * 1000; // 30 minutes
+// Precomputed valid bcrypt (cost 10) hash used to equalize login latency for unknown emails.
+const DUMMY_PASSWORD_HASH = '$2b$10$CwTycUXWue0Thq9StjUM0uJ8hN6L3bJ7tF7zE4uM7H0z4i4p1k5yK';
 
 const DEFAULT_CATEGORIES = [
   { name: 'Ăn uống', icon: 'utensils', type: 'expense' as const },
@@ -172,6 +174,7 @@ export class AuthService {
       where: { email },
     });
     if (!user) {
+      await bcrypt.compare(dto.password, DUMMY_PASSWORD_HASH);
       throw new UnauthorizedException('Email hoặc mật khẩu không chính xác');
     }
 
@@ -189,12 +192,22 @@ export class AuthService {
     const now = new Date();
 
     const storedToken = await this.prisma.refreshToken.findFirst({
-      where: { token_hash: tokenHash, revoked_at: null },
+      where: { token_hash: tokenHash },
       include: { user: { select: { id: true, email: true } } },
     });
 
     if (!storedToken) {
       throw new UnauthorizedException('Refresh token không hợp lệ hoặc đã bị vô hiệu hóa');
+    }
+
+    // Reuse detection: an already-revoked token being replayed indicates potential theft.
+    // Revoke all remaining active sessions for this user immediately.
+    if (storedToken.revoked_at) {
+      await this.prisma.refreshToken.updateMany({
+        where: { user_id: storedToken.user_id, revoked_at: null },
+        data: { revoked_at: now },
+      });
+      throw new UnauthorizedException('Phát hiện tái sử dụng phiên cũ, toàn bộ phiên đã bị thu hồi');
     }
 
     if (now >= storedToken.expires_at) {
@@ -265,7 +278,8 @@ export class AuthService {
 
   /**
    * Always returns a generic success message to prevent email enumeration.
-   * Only exposes `dev_reset_token` outside production when SMTP is not wired.
+   * Fail-closed: NEVER exposes `dev_reset_token` unless NODE_ENV is explicitly
+   * `development` or `test`, `ALLOW_DEV_RESET_TOKEN=true` is opted in, and email was not sent.
    */
   async forgotPassword(dto: ForgotPasswordDto, remoteIp?: string) {
     await this.turnstileService.verifyToken(dto.turnstile_token, remoteIp);
@@ -306,10 +320,15 @@ export class AuthService {
       expiresInMinutes: Math.round(PASSWORD_RESET_TTL_MS / 60000),
     });
 
-    const isProd = this.configService.get<string>('NODE_ENV') === 'production';
+    const nodeEnv = (this.configService.get<string>('NODE_ENV') || '').trim().toLowerCase();
+    const allowDevToken =
+      (this.configService.get<string>('ALLOW_DEV_RESET_TOKEN') || '').trim().toLowerCase() === 'true';
+    const canExposeDevToken =
+      allowDevToken && (nodeEnv === 'development' || nodeEnv === 'test') && !emailSent;
+
     return {
       message: genericMessage,
-      ...(!isProd && !emailSent ? { dev_reset_token: rawToken } : {}),
+      ...(canExposeDevToken ? { dev_reset_token: rawToken } : {}),
     };
   }
 

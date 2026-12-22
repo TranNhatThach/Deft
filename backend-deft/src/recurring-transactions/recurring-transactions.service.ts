@@ -1,5 +1,6 @@
 import {
   BadRequestException,
+  ConflictException,
   ForbiddenException,
   Injectable,
   NotFoundException,
@@ -225,6 +226,27 @@ export class RecurringTransactionsService {
         );
       }
 
+      const nextDueDate = advanceRecurringDate(txDate, existing.frequency);
+      const appliedAt = new Date();
+      // Atomic optimistic claim prevents double-applying on concurrent requests
+      const claimed = await tx.recurringTransaction.updateMany({
+        where: {
+          id,
+          user_id: userId,
+          is_active: true,
+          next_due_date: existing.next_due_date,
+        },
+        data: {
+          next_due_date: nextDueDate,
+          last_applied_at: appliedAt,
+        },
+      });
+      if (claimed.count !== 1) {
+        throw new ConflictException(
+          'Giao dịch định kỳ này vừa được ghi nhận, vui lòng tải lại',
+        );
+      }
+
       const transaction = await tx.transaction.create({
         data: {
           user_id: userId,
@@ -249,15 +271,11 @@ export class RecurringTransactionsService {
         });
       }
 
-      const nextDueDate = advanceRecurringDate(txDate, existing.frequency);
-      const recurring = await tx.recurringTransaction.update({
-        where: { id },
-        data: {
-          next_due_date: nextDueDate,
-          last_applied_at: new Date(),
-        },
-        include: { category: true },
-      });
+      const recurring = {
+        ...existing,
+        next_due_date: nextDueDate,
+        last_applied_at: appliedAt,
+      };
 
       return { transaction, recurring };
     });

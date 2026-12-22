@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import {
   BUDGET_COLORS,
   getThresholdLevel,
@@ -24,8 +25,16 @@ import { TableSkeleton } from '@/components/Skeleton';
 import { EmptyState, ErrorBanner } from '@/components/StateViews';
 import { Badge, BudgetProgressBar, Button, Card, Input, Select } from '@/components/ui';
 
+export type BudgetsTab = 'budgets' | 'categories' | 'recurring';
+
+export function resolveBudgetsTab(raw: string | null): BudgetsTab {
+  if (raw === 'categories' || raw === 'recurring') return raw;
+  return 'budgets';
+}
+
 export const BudgetsPage: React.FC = () => {
   const { user } = useAuth();
+  const [searchParams] = useSearchParams();
   const {
     periods,
     currentPeriod,
@@ -41,7 +50,16 @@ export const BudgetsPage: React.FC = () => {
   const { showToast } = useToast();
   const currency = user?.currency ?? 'VND';
 
-  const [activeTab, setActiveTab] = useState<'budgets' | 'categories' | 'recurring'>('budgets');
+  const [activeTab, setActiveTab] = useState<BudgetsTab>(() =>
+    resolveBudgetsTab(searchParams.get('tab')),
+  );
+
+  useEffect(() => {
+    const tabParam = searchParams.get('tab');
+    if (tabParam) {
+      setActiveTab(resolveBudgetsTab(tabParam));
+    }
+  }, [searchParams]);
   const [copyingBudgets, setCopyingBudgets] = useState<boolean>(false);
   const [budgets, setBudgets] = useState<Budget[]>([]);
   const [loadingBudgets, setLoadingBudgets] = useState<boolean>(false);

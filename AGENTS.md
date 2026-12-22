@@ -40,6 +40,7 @@ Load the matching skill in `.agents/skills/<name>/SKILL.md` **before** planning 
 | Full codebase security audit / pen-test | `security-audit` | Full 6-phase Cloudflare security audit + `validate-findings.cjs` |
 | Web / Mobile UI, components, tokens | `plane-grade-ui` | Plane Navigation 2.0 shell, strict Lucide icons (zero emojis), `tabular-nums`, dark mode |
 | Privacy, consent, data deletion, OSS/Vietnam launch | `app-compliance-launch-gate` | Consent/ToS/Privacy, `DELETE /users/me`, OSS & asset licenses, VN/Global legal gate |
+| Product discovery, strategy, audit, ideation, evolution | `product-evolution` | Layered L0–L7 product discovery, backlog prioritization, evaluated execution, `.product-evolution/` memory |
 
 ---
 

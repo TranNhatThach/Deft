@@ -1,16 +1,17 @@
 import React from 'react';
-import { useTheme } from '@/contexts/ThemeContext';
+import { useOptionalTheme } from '@/contexts/ThemeContext';
 import type { ProgressThumbType } from '@/themes';
 
 /**
  * Decorative top/corner overlays for hero cards & featured frames.
- * Automatically hidden when `decorationsEnabled` is false.
+ * Automatically hidden when `decorationsEnabled` is false or outside ThemeProvider.
  */
 export const FrameDecorationOverlay: React.FC = () => {
-  const { activePack, decorationsEnabled } = useTheme();
-  const deco = activePack.skin.frameDecoration;
+  const theme = useOptionalTheme();
+  if (!theme || !theme.decorationsEnabled) return null;
+  const deco = theme.activePack.skin.frameDecoration;
 
-  if (!decorationsEnabled || deco === 'none') return null;
+  if (deco === 'none') return null;
 
   if (deco === 'snow-cap') {
     return (
@@ -111,9 +112,10 @@ export const FrameDecorationOverlay: React.FC = () => {
  * Small seasonal/cute accessory perched on top of the DEFT BrandMark logo.
  */
 export const LogoAccessoryBadge: React.FC = () => {
-  const { activePack, decorationsEnabled } = useTheme();
-  const acc = activePack.skin.logoAccessory;
-  if (!decorationsEnabled || acc === 'none') return null;
+  const theme = useOptionalTheme();
+  if (!theme || !theme.decorationsEnabled) return null;
+  const acc = theme.activePack.skin.logoAccessory;
+  if (acc === 'none') return null;
 
   if (acc === 'cat-ears') {
     return (

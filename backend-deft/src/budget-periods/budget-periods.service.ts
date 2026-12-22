@@ -291,17 +291,23 @@ export class BudgetPeriodsService {
     }
 
     await this.prisma.$transaction(async (tx) => {
+      const categoryIds = sourceBudgets.map((item) => item.category_id);
+      const groupedSpent = await tx.transaction.groupBy({
+        by: ['category_id'],
+        where: {
+          user_id: userId,
+          budget_period_id: target.id,
+          type: 'expense',
+          category_id: { in: categoryIds },
+        },
+        _sum: { amount: true },
+      });
+      const spentByCategory = new Map<string, number>(
+        groupedSpent.map((row) => [row.category_id, Number(row._sum.amount || 0)]),
+      );
+
       for (const item of sourceBudgets) {
-        const spentAgg = await tx.transaction.aggregate({
-          where: {
-            user_id: userId,
-            budget_period_id: target.id,
-            category_id: item.category_id,
-            type: 'expense',
-          },
-          _sum: { amount: true },
-        });
-        const spent = Number(spentAgg._sum.amount || 0);
+        const spent = spentByCategory.get(item.category_id) ?? 0;
         await tx.budget.upsert({
           where: {
             budget_period_id_category_id: {
@@ -330,7 +336,13 @@ export class BudgetPeriodsService {
       this.getUserCurrency(userId),
       this.prisma.transaction.findMany({
         where: { user_id: userId, budget_period_id: periodId },
-        include: { category: { select: { id: true, name: true, icon: true } } },
+        select: {
+          amount: true,
+          type: true,
+          transaction_date: true,
+          category_id: true,
+          category: { select: { id: true, name: true, icon: true } },
+        },
         orderBy: { transaction_date: 'asc' },
       }),
     ]);

@@ -6,25 +6,30 @@ import {
   type BudgetPeriodSummaryResponse,
   type BudgetPeriodWeeklyAnalyticsResponse,
   type Notification,
+  type RecurringTransaction,
   type SavingsGoal,
   type Transaction,
 } from '@shared/types';
 import {
   budgetPeriodsApi,
   notificationsApi,
+  recurringApi,
   savingsGoalsApi,
   transactionsApi,
 } from '@/api/services';
 import { useAuth } from '@/contexts/AuthContext';
 import { useOptionalTheme } from '@/contexts/ThemeContext';
+import { useToast } from '@/contexts/ToastContext';
 import { useWorkspace } from '@/contexts/WorkspaceContext';
 import { getNotificationTier, getPeriodDaysInfo } from '@/utils/analytics';
 import {
   extractApiError,
   formatCurrency,
+  formatDate,
   formatPercent,
   getPeriodRangeLabel,
 } from '@/utils/format';
+import { DueRecurringBanner, getDueRecurringItems } from '@/components/DueRecurringBanner';
 import { Icon } from '@/components/Icon';
 import { KpiSkeletonStrip, Skeleton, TableSkeleton } from '@/components/Skeleton';
 import { EmptyState, ErrorBanner } from '@/components/StateViews';
@@ -40,6 +45,7 @@ const CategoryDonutChart = lazy(() => import('@/components/CategoryDonutChart'))
 
 export const OverviewPage: React.FC = () => {
   const { user } = useAuth();
+  const { showToast } = useToast();
   const themeCtx = useOptionalTheme();
   const heroMascot =
     themeCtx?.decorationsEnabled !== false
@@ -54,7 +60,9 @@ export const OverviewPage: React.FC = () => {
     setSelectedPeriodId,
     loadingWorkspace,
     workspaceRevision,
+    bumpRevision,
     refreshWorkspace,
+    refreshUnreadCount,
     openDrawer,
   } = useWorkspace();
   const navigate = useNavigate();
@@ -66,6 +74,8 @@ export const OverviewPage: React.FC = () => {
   const [goals, setGoals] = useState<SavingsGoal[]>([]);
   const [alerts, setAlerts] = useState<Notification[]>([]);
   const [recentTxns, setRecentTxns] = useState<Transaction[]>([]);
+  const [dueRecurring, setDueRecurring] = useState<RecurringTransaction[]>([]);
+  const [applyingDueId, setApplyingDueId] = useState<string | null>(null);
   const [loading, setLoading] = useState<boolean>(false);
   const [error, setError] = useState<string>('');
   const [createPeriodOpen, setCreatePeriodOpen] = useState<boolean>(false);
@@ -75,12 +85,13 @@ export const OverviewPage: React.FC = () => {
     setError('');
     setWeeklyError('');
     try {
-      const [summaryRes, weeklyRes, goalsRes, notifRes, txnRes] = await Promise.allSettled([
+      const [summaryRes, weeklyRes, goalsRes, notifRes, txnRes, recRes] = await Promise.allSettled([
         budgetPeriodsApi.getSummary(periodId),
         budgetPeriodsApi.getWeeklyAnalytics(periodId),
         savingsGoalsApi.list(),
         notificationsApi.list({ page: 1, limit: 3 }),
         transactionsApi.list({ budget_period_id: periodId, page: 1, limit: 5 }),
+        recurringApi.list(),
       ]);
 
       if (summaryRes.status === 'fulfilled') {
@@ -114,10 +125,44 @@ export const OverviewPage: React.FC = () => {
       } else {
         setRecentTxns([]);
       }
+
+      if (recRes.status === 'fulfilled') {
+        setDueRecurring(getDueRecurringItems(recRes.value));
+      } else {
+        setDueRecurring([]);
+      }
     } finally {
       setLoading(false);
     }
   }, []);
+
+  const handleApplyDueRecurring = useCallback(
+    async (item: RecurringTransaction) => {
+      setApplyingDueId(item.id);
+      try {
+        const res = await recurringApi.apply(item.id);
+        showToast({
+          variant: 'success',
+          title: 'Đã ghi giao dịch định kỳ',
+          description: `${res.transaction.formatted_amount ?? formatCurrency(Number(item.amount), currency)} · Kỳ kế tiếp: ${formatDate(res.recurring.next_due_date)}`,
+        });
+        bumpRevision();
+        void refreshUnreadCount?.();
+        if (selectedPeriodId) {
+          await loadData(selectedPeriodId);
+        }
+      } catch (err) {
+        showToast({
+          variant: 'error',
+          title: 'Không thể ghi giao dịch định kỳ',
+          description: extractApiError(err, 'Vui lòng thử lại sau.'),
+        });
+      } finally {
+        setApplyingDueId(null);
+      }
+    },
+    [bumpRevision, currency, loadData, refreshUnreadCount, selectedPeriodId, showToast],
+  );
 
   useEffect(() => {
     if (!selectedPeriodId) {
@@ -252,6 +297,14 @@ export const OverviewPage: React.FC = () => {
 
       {/* Natural-Language Quick-Add Bar */}
       {(categories?.length ?? 0) > 0 && <SmartQuickAddBar categories={categories} />}
+
+      {/* Due Recurring Bills Reminder Banner (Web–Mobile UX parity) */}
+      <DueRecurringBanner
+        items={dueRecurring}
+        currency={currency}
+        applyingId={applyingDueId}
+        onApply={(item) => void handleApplyDueRecurring(item)}
+      />
 
       {loading && !summary ? (
         <div className="space-y-4">

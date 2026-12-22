@@ -30,6 +30,9 @@ async function bootstrap() {
   const app = await NestFactory.create<NestExpressApplication>(AppModule);
   const configService = app.get(ConfigService);
 
+  // Hide Express stack fingerprinting header
+  app.disable('x-powered-by');
+
   const trustProxy = (configService.get<string>('TRUST_PROXY') || '').toLowerCase();
   if (trustProxy === 'true' || trustProxy === '1') {
     app.set('trust proxy', 1);

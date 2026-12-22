@@ -199,6 +199,27 @@ describe('AuthService & TurnstileService', () => {
       expect(prismaMock.refreshToken.create).not.toHaveBeenCalled();
     });
 
+    it('revokes ALL active sessions when a previously revoked refresh token is replayed (reuse detection)', async () => {
+      prismaMock.refreshToken.findFirst.mockResolvedValue({
+        id: 'rt-reused',
+        user_id: 'u-victim',
+        revoked_at: new Date(Date.now() - 5000),
+        expires_at: new Date(Date.now() + 60000),
+        user: { id: 'u-victim', email: 'victim@deft.app' },
+      });
+      prismaMock.refreshToken.updateMany.mockResolvedValue({ count: 2 });
+
+      await expect(service.refresh({ refresh_token: 'stolen-old-token' })).rejects.toThrow(
+        UnauthorizedException,
+      );
+      expect(prismaMock.refreshToken.updateMany).toHaveBeenCalledWith(
+        expect.objectContaining({
+          where: { user_id: 'u-victim', revoked_at: null },
+        }),
+      );
+      expect(prismaMock.refreshToken.create).not.toHaveBeenCalled();
+    });
+
     it('revokes expired refresh token and throws UnauthorizedException', async () => {
       prismaMock.refreshToken.findFirst.mockResolvedValue({
         id: 'rt-exp',
@@ -255,7 +276,8 @@ describe('AuthService & TurnstileService', () => {
   });
 
   describe('forgotPassword & resetPassword', () => {
-    it('returns uniform message without leaking email existence and issues dev token outside prod (happy path)', async () => {
+    it('returns uniform message without leaking email existence and hides dev token by default (fail-closed)', async () => {
+      configValues.NODE_ENV = 'development';
       prismaMock.user.findUnique.mockResolvedValue(null);
       const missingRes = await service.forgotPassword({ email: 'nobody@deft.app' });
       expect(missingRes.dev_reset_token).toBeUndefined();
@@ -263,19 +285,27 @@ describe('AuthService & TurnstileService', () => {
       prismaMock.user.findUnique.mockResolvedValue({ id: 'u-1', email: 'real@deft.app' });
       prismaMock.passwordResetToken.updateMany.mockResolvedValue({ count: 0 });
       prismaMock.passwordResetToken.create.mockResolvedValue({ id: 'prt-1' });
-      const realRes = await service.forgotPassword({ email: 'REAL@deft.app' });
-      expect(realRes.message).toBe(missingRes.message);
-      expect(realRes.dev_reset_token).toBeTruthy();
+      const defaultDevRes = await service.forgotPassword({ email: 'REAL@deft.app' });
+      expect(defaultDevRes.message).toBe(missingRes.message);
+      expect(defaultDevRes.dev_reset_token).toBeUndefined();
       expect(prismaMock.passwordResetToken.create).toHaveBeenCalled();
+
+      configValues.ALLOW_DEV_RESET_TOKEN = 'true';
+      const optInRes = await service.forgotPassword({ email: 'REAL@deft.app' });
+      expect(optInRes.dev_reset_token).toBeTruthy();
     });
 
-    it('hides dev_reset_token when NODE_ENV is production or when email is sent via Resend', async () => {
-      configValues.NODE_ENV = 'production';
+    it('never exposes dev_reset_token in production/staging/unset NODE_ENV or when Resend succeeds', async () => {
+      configValues.ALLOW_DEV_RESET_TOKEN = 'true';
       prismaMock.user.findUnique.mockResolvedValue({ id: 'u-1', email: 'real@deft.app' });
       prismaMock.passwordResetToken.updateMany.mockResolvedValue({ count: 0 });
       prismaMock.passwordResetToken.create.mockResolvedValue({ id: 'prt-1' });
-      const res = await service.forgotPassword({ email: 'real@deft.app' });
-      expect(res.dev_reset_token).toBeUndefined();
+
+      for (const env of ['production', 'Production', 'staging', '']) {
+        configValues.NODE_ENV = env;
+        const res = await service.forgotPassword({ email: 'real@deft.app' });
+        expect(res.dev_reset_token).toBeUndefined();
+      }
       expect(mailMock.sendPasswordResetEmail).toHaveBeenCalledWith(
         expect.objectContaining({ to: 'real@deft.app', expiresInMinutes: 30 }),
       );

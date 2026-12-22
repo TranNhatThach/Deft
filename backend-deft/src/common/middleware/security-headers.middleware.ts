@@ -7,7 +7,7 @@ export class SecurityHeadersMiddleware implements NestMiddleware {
     res.setHeader('X-Content-Type-Options', 'nosniff');
     res.setHeader('X-Frame-Options', 'DENY');
     res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
-    res.setHeader('Permissions-Policy', 'camera=(), microphone=(), geolocation=()');
+    res.setHeader('Permissions-Policy', 'camera=(), microphone=(), geolocation=(), payment=()');
     res.setHeader('Content-Security-Policy', "default-src 'none'; frame-ancestors 'none'");
 
     const path = req.path || req.originalUrl || '';
@@ -16,7 +16,7 @@ export class SecurityHeadersMiddleware implements NestMiddleware {
       res.setHeader('Vary', 'Authorization, Origin');
     }
 
-    if (process.env.NODE_ENV === 'production') {
+    if ((process.env.NODE_ENV || '').trim().toLowerCase() === 'production') {
       res.setHeader('Strict-Transport-Security', 'max-age=31536000; includeSubDomains');
     }
 

@@ -1,7 +1,7 @@
 # DEFT Security & Compliance Audit Report
 
 **Project:** DEFT — Personal Finance & Budget Management System (`backend-deft`, `web-deft`, `mobile-deft`, `shared/`)  
-**Audit Date:** 2026-12-20  
+**Audit Date:** 2026-12-22 (reconciled against commit `d650a3a` + Live-Beta Hardening `EVO-001`/`EVO-002`/`EVO-007`/`EVO-008`)  
 **Methodology:** Two-Stage Independent Review (`Stage 1 Spec & Cross-App Contract Compliance` -> `Stage 2 Cloudflare Edge Security, 7 Junior Developer Traps & Compliance Launch Gate`)  
 **Status:** Source-level hardening complete (`0 CRITICAL`, `0 HIGH` open). Deployment/runtime items listed under Section 6 require live environment verification (`NEEDS_VALIDATION`).
 
@@ -29,8 +29,11 @@
   - `Cache-Control: private, no-store` + `Vary: Authorization, Origin` emitted in middleware for ALL non-`/health` routes (including `401`/`404`/`429` error responses).
 - **Auth & Session Lifecycle:**
   - Strong password policy (`8..128` chars, uppercase, digit, special char).
-  - Refresh token hashed with SHA-256 (`crypto.randomBytes(40)`), rotated atomically via conditional `updateMany({ where: { id, revoked_at: null } })`.
-  - `POST /auth/change-password` revokes all active refresh tokens atomically; both Web and Mobile exclude `/auth/change-password` from 401 refresh retry and force clean re-login.
+  - Refresh token hashed with SHA-256 (`crypto.randomBytes(40)`), rotated atomically via conditional `updateMany({ where: { id, revoked_at: null } })`, with **reuse detection** (replaying an already-revoked token revokes all active sessions for that user immediately).
+  - Fail-closed password reset (`forgotPassword`): `dev_reset_token` is never exposed unless `NODE_ENV` is explicitly `development`/`test` AND `ALLOW_DEV_RESET_TOKEN=true` AND email was not sent; `login()` equalizes timing via dummy bcrypt compare on unknown emails.
+  - `POST /auth/change-password` revokes all active refresh tokens atomically; both Web and Mobile exclude `/auth/change-password`, `/auth/forgot-password`, and `/auth/reset-password` from 401 refresh retry.
+  - `app.disable('x-powered-by')` hides Express stack fingerprint; case-insensitive `NODE_ENV` HSTS + `payment=()` in `Permissions-Policy`; deep-OFFSET DoS prevented via `@Max(10000)` on `page`.
+  - Performance & financial concurrency: `getWeeklyAnalytics()` uses minimal `select` excluding `receipt_image` blobs; `copyBudgetsFromPeriod()` uses batched `groupBy` (0 N+1) + `@Throttle(10/60s)`; `RecurringTransactionsService.apply()` uses optimistic conditional claim (`ConflictException` on double-apply) + `@Throttle(20/60s)`.
   - Web access token lives strictly in memory; `onAuthFailure` resets UI state cleanly (zero Zombie 401 loops).
 - **Atomicity, Validation & Financial Invariants:**
   - Global `ValidationPipe({ whitelist: true, forbidNonWhitelisted: true, transform: true })`.
@@ -52,8 +55,8 @@
 
 | Item | Severity | Notes |
 | :--- | :--- | :--- |
-| Wire `PrismaService.withUserRls` under dedicated non-superuser DB role | Medium | `FORCE ROW LEVEL SECURITY` policies are defined for all 6 user tables in `schema.sql`, while current ORM services enforce `where: { user_id }`. |
-| Migrate Mobile tokens from `AsyncStorage` to `expo-secure-store` | Medium | Stores JWTs in iOS Keychain / Android Keystore instead of AsyncStorage. |
+| Wire `PrismaService.withUserRls` under dedicated non-superuser DB role | Medium | `FORCE ROW LEVEL SECURITY` policies are defined for all 7 user-scoped tables in `schema.sql` (`categories`, `budget_periods`, `budgets`, `transactions`, `notifications`, `savings_goals`, `recurring_transactions`), while current ORM services enforce `where: { user_id }`. |
+| Migrate Mobile tokens from `AsyncStorage` to `expo-secure-store` | **Done** | Implemented in `mobile-deft/src/utils/secureStorage.ts` (Keychain/Keystore on native + one-time legacy `AsyncStorage` migration; `AsyncStorage` fallback on web). |
 | Enforce `TURNSTILE_SECRET_KEY` on production Web + coordinate Mobile attestation | Medium | Web resets single-use Turnstile widget on failed submit; mobile auth does not yet pass `turnstile_token`. |
 | Upgrade Web `refresh_token` from `sessionStorage` to `httpOnly; Secure; SameSite=Lax` cookie | Low | Requires backend cookie-setting auth flow. |
 | Dynamic `AUTH_THROTTLE_TTL` / `AUTH_THROTTLE_LIMIT` env wiring | Low | Currently hardcoded `{ limit: 5, ttl: 900000 }` on auth routes. |
@@ -67,8 +70,8 @@
 2. **Dependency CVE & OSS license scan:**
    - `npm audit --omit=dev` (2026-12-20):
      - `web-deft`: **0 vulnerabilities**.
-     - `backend-deft`: **18 vulnerabilities** (`8 moderate, 8 high, 2 critical`) — notably `node-tar` transitive via `bcrypt@5` (requires planned upgrade to `bcrypt@6.0.0` + regression tests, do not blind `--force`).
+     - `backend-deft`: **13 vulnerabilities** (`5 moderate, 7 high, 1 critical` — reduced from `18` after safe `npm audit fix` patched **Critical `proxy-addr@2.0.8` IP spoofing**, **High `brace-expansion@1.1.22`**, `qs@6.14.4`, and `semver`; remaining install-time `node-tar` via `bcrypt@5` and NestJS 10 -> 12 require planned major-upgrade PRs, do not blind `--force`).
      - `mobile-deft`: **56 vulnerabilities** (`37 moderate, 17 high, 2 critical`) — transitive Expo SDK 53 / Metro / `ws` chain (requires planned Expo SDK upgrade).
    - `npx license-checker` OSS license audit still pending prior to public commercial launch.
-3. **Production edge & hosting configuration:** Replace `http://localhost:3000` in `web-deft/public/_headers` CSP with the final production API origin, set `VITE_API_URL`, enable Cloudflare WAF rate limiting, TLS termination, and Zero Trust Access on internal endpoints.
+3. **Production edge & hosting configuration:** `web-deft/public/_headers` CSP `connect-src` now targets `https://deft-backend-production.up.railway.app` and `https://*.deft.app`; verify `VITE_API_URL`, `RESEND_API_KEY` / `MAIL_FROM`, Cloudflare WAF rate limiting, TLS termination, and Zero Trust Access on internal endpoints.
 4. **Legal counsel review:** Have licensed counsel review Privacy Policy / Terms text for Vietnam Decree 13/2023/NĐ-CP, Personal Data Protection Law, Decree 52/2013/NĐ-CP (if monetization added), GDPR/CCPA, and SBV fintech scope boundaries.
