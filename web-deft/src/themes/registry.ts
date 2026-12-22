@@ -1,10 +1,22 @@
+import {
+  DEFAULT_THEME_PACK_ID,
+  SHARED_THEME_PACKS,
+  type SharedThemePackId,
+} from '@shared/themes';
 import winterFrostWallpaper from '@/assets/themes/winter-frost.webp';
 import winterFrostMobileWallpaper from '@/assets/themes/winter-frost-mobile.webp';
 import springBlossomWallpaper from '@/assets/themes/spring-blossom.webp';
 import autumnStudyWallpaper from '@/assets/themes/autumn-study.webp';
 import cutePastelWallpaper from '@/assets/themes/cute-pastel.webp';
 import cutePastelMobileWallpaper from '@/assets/themes/cute-pastel-mobile.webp';
-import type { MobileWallpaperAssetKey, ThemePack, WallpaperAssetKey } from './schema';
+import type {
+  MobileWallpaperAssetKey,
+  ThemeBackdropConfig,
+  ThemeEventWindow,
+  ThemePack,
+  ThemeSkinConfig,
+  WallpaperAssetKey,
+} from './schema';
 
 export const WALLPAPER_ASSETS: Record<WallpaperAssetKey, string> = {
   'winter-frost': winterFrostWallpaper,
@@ -26,15 +38,25 @@ export const WALLPAPER_LABELS: Record<WallpaperAssetKey | 'none', string> = {
   'autumn-study': 'Mùa Thu · Tự Học',
 };
 
-export const DEFAULT_PACK_ID = 'soft-blue';
+export const DEFAULT_PACK_ID: SharedThemePackId = DEFAULT_THEME_PACK_ID;
 
-export const BUILTIN_THEME_PACKS: readonly ThemePack[] = [
-  {
-    schemaVersion: 2,
-    id: 'winter-frost',
-    name: 'Mùa Đông · Kính Mờ',
-    description: 'Kính mờ trong suốt lộ đồi tuyết mùa đông, tuyết rơi nhẹ, mũ tuyết góc thẻ và người tuyết đồng hành.',
-    category: 'seasonal',
+interface WebThemeExtension {
+  description: string;
+  icon: string;
+  eventWindow?: ThemeEventWindow;
+  backdrop: ThemeBackdropConfig;
+  skin: Omit<ThemeSkinConfig, 'surfaceStyle' | 'radiusPreset' | 'greeting'>;
+}
+
+/**
+ * Web-only rich skin metadata (wallpapers, ambient FX, mascots, fonts).
+ * Colors, names, categories, surfaceStyle, radiusPreset, previewSwatches, and
+ * greetings are strictly inherited from @shared/themes (single source of truth).
+ */
+const WEB_THEME_EXTENSIONS: Record<SharedThemePackId, WebThemeExtension> = {
+  'winter-frost': {
+    description:
+      'Kính mờ trong suốt lộ đồi tuyết mùa đông, tuyết rơi nhẹ, mũ tuyết góc thẻ và người tuyết đồng hành.',
     icon: 'snowflake',
     eventWindow: {
       startMonth: 11,
@@ -42,41 +64,6 @@ export const BUILTIN_THEME_PACKS: readonly ThemePack[] = [
       endMonth: 2,
       endDay: 20,
       badgeLabel: 'Mùa Đông',
-    },
-    previewSwatches: ['#dcebfb', '#2563eb', '#e0f2fe'],
-    light: {
-      canvas: '#e7f1fc',
-      sidebar: '#e4effc',
-      surface: '#ffffff',
-      subtle: '#e9f2fc',
-      hairline: '#cfe2f7',
-      ink: '#0f172a',
-      inkSecondary: '#3b4f6b',
-      inkMuted: '#4c607c',
-      brandPrimary: '#2563eb',
-      brandHover: '#1d4ed8',
-      brandSoft: '#e4f0ff',
-      brandBorder: '#a9cdfc',
-      brandText: '#1d4ed8',
-      skinBorder: '#ffffff',
-      skinShadow: '#b9d5f8',
-    },
-    dark: {
-      canvas: '#081224',
-      sidebar: '#0d192f',
-      surface: '#13223b',
-      subtle: '#1a2d4d',
-      hairline: '#284169',
-      ink: '#f8fafc',
-      inkSecondary: '#a9bedc',
-      inkMuted: '#94accb',
-      brandPrimary: '#2563eb',
-      brandHover: '#1d4ed8',
-      brandSoft: 'rgba(59, 130, 246, 0.2)',
-      brandBorder: 'rgba(147, 197, 253, 0.35)',
-      brandText: '#93c5fd',
-      skinBorder: 'rgba(147, 197, 253, 0.26)',
-      skinShadow: '#040914',
     },
     backdrop: {
       type: 'wallpaper',
@@ -88,8 +75,6 @@ export const BUILTIN_THEME_PACKS: readonly ThemePack[] = [
       surfaceAlphaDark: 0.76,
     },
     skin: {
-      surfaceStyle: 'glass',
-      radiusPreset: 'bubbly',
       fontPreset: 'nunito',
       navStyle: 'floating',
       iconContainer: 'round',
@@ -104,52 +89,12 @@ export const BUILTIN_THEME_PACKS: readonly ThemePack[] = [
       emptyArt: 'snowman',
       goalArt: 'snowman',
       chartColors: ['#2563eb', '#0ea5e9', '#38bdf8', '#6366f1', '#14b8a6', '#818cf8', '#0284c7', '#64748b'],
-      greeting: 'Trời lạnh nhớ giữ ấm và giữ ví thật tốt nhé!',
     },
-    source: 'builtin',
   },
-  {
-    schemaVersion: 2,
-    id: 'cute-pastel',
-    name: 'Cute Pastel · Sticker',
-    description: 'Viền nét đậm kiểu sticker, bóng đổ cứng, font tròn Nunito, icon màu dễ thương, mèo mascot & sao lấp lánh.',
-    category: 'curated',
+  'cute-pastel': {
+    description:
+      'Viền nét đậm kiểu sticker, bóng đổ cứng, font tròn Nunito, icon màu dễ thương, mèo mascot & sao lấp lánh.',
     icon: 'sparkles',
-    previewSwatches: ['#fce7f3', '#db2777', '#ede9fe'],
-    light: {
-      canvas: '#fff3f8',
-      sidebar: '#ffeef6',
-      surface: '#ffffff',
-      subtle: '#fceef5',
-      hairline: '#f5c2d9',
-      ink: '#3a2234',
-      inkSecondary: '#66435d',
-      inkMuted: '#6f4c67',
-      brandPrimary: '#d6336c',
-      brandHover: '#be265b',
-      brandSoft: '#ffe4ef',
-      brandBorder: '#f3a4c4',
-      brandText: '#a61e4d',
-      skinBorder: '#e89ec0',
-      skinShadow: '#f5bfd8',
-    },
-    dark: {
-      canvas: '#1a1020',
-      sidebar: '#22142b',
-      surface: '#2a1a35',
-      subtle: '#352242',
-      hairline: '#523466',
-      ink: '#fdf4f9',
-      inkSecondary: '#d1b7d9',
-      inkMuted: '#b79cc2',
-      brandPrimary: '#d6336c',
-      brandHover: '#be265b',
-      brandSoft: 'rgba(244, 114, 182, 0.2)',
-      brandBorder: 'rgba(249, 168, 212, 0.38)',
-      brandText: '#f9a8d4',
-      skinBorder: '#7c4d94',
-      skinShadow: '#0d0612',
-    },
     backdrop: {
       type: 'wallpaper',
       wallpaperKey: 'cute-pastel',
@@ -160,8 +105,6 @@ export const BUILTIN_THEME_PACKS: readonly ThemePack[] = [
       surfaceAlphaDark: 0.88,
     },
     skin: {
-      surfaceStyle: 'sticker',
-      radiusPreset: 'bubbly',
       fontPreset: 'nunito',
       navStyle: 'floating',
       iconContainer: 'sticker',
@@ -176,16 +119,11 @@ export const BUILTIN_THEME_PACKS: readonly ThemePack[] = [
       emptyArt: 'cat',
       goalArt: 'jar',
       chartColors: ['#db2777', '#8b5cf6', '#38bdf8', '#f59e0b', '#fb7185', '#34d399', '#a78bfa', '#f472b6'],
-      greeting: 'Hôm nay chi tiêu dễ thương và tiết kiệm nhé!',
     },
-    source: 'builtin',
   },
-  {
-    schemaVersion: 2,
-    id: 'spring-blossom',
-    name: 'Mùa Xuân · Sắc Đào / Tết',
-    description: 'Cánh hoa đào bay nhẹ, thẻ kính mờ ấm áp, font Nunito tròn dịu và chậu cây nảy mầm theo mục tiêu.',
-    category: 'event',
+  'spring-blossom': {
+    description:
+      'Cánh hoa đào bay nhẹ, thẻ kính mờ ấm áp, font Nunito tròn dịu và chậu cây nảy mầm theo mục tiêu.',
     icon: 'flower-2',
     eventWindow: {
       startMonth: 1,
@@ -193,41 +131,6 @@ export const BUILTIN_THEME_PACKS: readonly ThemePack[] = [
       endMonth: 3,
       endDay: 15,
       badgeLabel: 'Sự kiện Xuân / Tết',
-    },
-    previewSwatches: ['#fdf2f4', '#c83e63', '#ffe4ea'],
-    light: {
-      canvas: '#fdf2f4',
-      sidebar: '#fbedef',
-      surface: '#ffffff',
-      subtle: '#fae8ec',
-      hairline: '#f2cfd7',
-      ink: '#2d1822',
-      inkSecondary: '#5f4250',
-      inkMuted: '#694c5a',
-      brandPrimary: '#c83e63',
-      brandHover: '#ad2f51',
-      brandSoft: '#fce7ee',
-      brandBorder: '#f2b8c8',
-      brandText: '#a02648',
-      skinBorder: '#f3c3d0',
-      skinShadow: '#f5cfd8',
-    },
-    dark: {
-      canvas: '#161018',
-      sidebar: '#1c1420',
-      surface: '#231a28',
-      subtle: '#2d2234',
-      hairline: '#45324e',
-      ink: '#faf7fb',
-      inkSecondary: '#c1b0c9',
-      inkMuted: '#ae9bb8',
-      brandPrimary: '#c83e63',
-      brandHover: '#ae2f52',
-      brandSoft: 'rgba(200, 62, 99, 0.2)',
-      brandBorder: 'rgba(244, 155, 180, 0.34)',
-      brandText: '#f7a5bc',
-      skinBorder: '#5d3e69',
-      skinShadow: '#0b070d',
     },
     backdrop: {
       type: 'wallpaper',
@@ -238,8 +141,6 @@ export const BUILTIN_THEME_PACKS: readonly ThemePack[] = [
       surfaceAlphaDark: 0.78,
     },
     skin: {
-      surfaceStyle: 'glass',
-      radiusPreset: 'bubbly',
       fontPreset: 'nunito',
       navStyle: 'floating',
       iconContainer: 'round',
@@ -254,16 +155,11 @@ export const BUILTIN_THEME_PACKS: readonly ThemePack[] = [
       emptyArt: 'blossom',
       goalArt: 'plant',
       chartColors: ['#e11d48', '#f59e0b', '#ec4899', '#10b981', '#8b5cf6', '#fb7185', '#f97316', '#0ea5e9'],
-      greeting: 'Chúc một năm mới dư dả và chạm mọi mục tiêu!',
     },
-    source: 'builtin',
   },
-  {
-    schemaVersion: 2,
-    id: 'autumn-study',
-    name: 'Mùa Thu · Sổ Tay',
-    description: 'Phong cách sổ tay bullet-journal với viền nét đứt, tông kem ấm áp và cáo nhỏ đồng hành học kỳ.',
-    category: 'seasonal',
+  'autumn-study': {
+    description:
+      'Phong cách sổ tay bullet-journal với viền nét đứt, tông kem ấm áp và cáo nhỏ đồng hành học kỳ.',
     icon: 'leaf',
     eventWindow: {
       startMonth: 9,
@@ -271,41 +167,6 @@ export const BUILTIN_THEME_PACKS: readonly ThemePack[] = [
       endMonth: 11,
       endDay: 14,
       badgeLabel: 'Mùa Thu',
-    },
-    previewSwatches: ['#faf5ec', '#3d56b2', '#f3e5cf'],
-    light: {
-      canvas: '#faf5ec',
-      sidebar: '#f5ede0',
-      surface: '#fffdfa',
-      subtle: '#f3ebe0',
-      hairline: '#d9c9b2',
-      ink: '#261f1a',
-      inkSecondary: '#594c42',
-      inkMuted: '#66584d',
-      brandPrimary: '#3d56b2',
-      brandHover: '#304596',
-      brandSoft: '#eef1fb',
-      brandBorder: '#c2ccf2',
-      brandText: '#2c418f',
-      skinBorder: '#cbb596',
-      skinShadow: '#e6d8c3',
-    },
-    dark: {
-      canvas: '#141210',
-      sidebar: '#1b1815',
-      surface: '#221e1a',
-      subtle: '#2d2822',
-      hairline: '#453d34',
-      ink: '#f8f5f0',
-      inkSecondary: '#c2b6a8',
-      inkMuted: '#ab9e8f',
-      brandPrimary: '#3d56b2',
-      brandHover: '#304596',
-      brandSoft: 'rgba(99, 125, 219, 0.2)',
-      brandBorder: 'rgba(149, 169, 240, 0.32)',
-      brandText: '#a5b7f7',
-      skinBorder: '#574c40',
-      skinShadow: '#0a0806',
     },
     backdrop: {
       type: 'wallpaper',
@@ -316,8 +177,6 @@ export const BUILTIN_THEME_PACKS: readonly ThemePack[] = [
       surfaceAlphaDark: 0.84,
     },
     skin: {
-      surfaceStyle: 'notebook',
-      radiusPreset: 'modern',
       fontPreset: 'nunito',
       navStyle: 'docked',
       iconContainer: 'soft',
@@ -332,52 +191,12 @@ export const BUILTIN_THEME_PACKS: readonly ThemePack[] = [
       emptyArt: 'fox',
       goalArt: 'plant',
       chartColors: ['#d97706', '#3d56b2', '#059669', '#ea580c', '#7c3aed', '#b45309', '#0284c7', '#65a30d'],
-      greeting: 'Ghi chép gọn gàng như một cuốn sổ tay mùa thu.',
     },
-    source: 'builtin',
   },
-  {
-    schemaVersion: 2,
-    id: 'campus-mint',
-    name: 'Campus Mint · Tập Trung',
-    description: 'Tông xanh ngọc dịu mắt, nền chấm bi siêu mảnh và chậu cây mục tiêu phát triển theo từng %.',
-    category: 'curated',
+  'campus-mint': {
+    description:
+      'Tông xanh ngọc dịu mắt, nền chấm bi siêu mảnh và chậu cây mục tiêu phát triển theo từng %.',
     icon: 'palette',
-    previewSwatches: ['#f1faf8', '#0e7468', '#d9f2ec'],
-    light: {
-      canvas: '#f1faf8',
-      sidebar: '#e8f5f2',
-      surface: '#ffffff',
-      subtle: '#e6f4f0',
-      hairline: '#c9e5de',
-      ink: '#0f1f1c',
-      inkSecondary: '#415c57',
-      inkMuted: '#4c6963',
-      brandPrimary: '#0e7468',
-      brandHover: '#0a5e54',
-      brandSoft: '#e2f6f2',
-      brandBorder: '#a6dcd2',
-      brandText: '#0a5e54',
-      skinBorder: '#a7dbd0',
-      skinShadow: '#ccebe4',
-    },
-    dark: {
-      canvas: '#091514',
-      sidebar: '#0e1e1c',
-      surface: '#132725',
-      subtle: '#1a3330',
-      hairline: '#244541',
-      ink: '#f2fbf9',
-      inkSecondary: '#9cc2bc',
-      inkMuted: '#8eb5af',
-      brandPrimary: '#0e7468',
-      brandHover: '#0a5e54',
-      brandSoft: 'rgba(20, 184, 166, 0.18)',
-      brandBorder: 'rgba(94, 234, 212, 0.3)',
-      brandText: '#7ee6d7',
-      skinBorder: '#2a5a54',
-      skinShadow: '#040a09',
-    },
     backdrop: {
       type: 'pattern',
       patternKey: 'dots',
@@ -385,8 +204,6 @@ export const BUILTIN_THEME_PACKS: readonly ThemePack[] = [
       darkOpacity: 0.3,
     },
     skin: {
-      surfaceStyle: 'clean',
-      radiusPreset: 'bubbly',
       fontPreset: 'inter',
       navStyle: 'floating',
       iconContainer: 'round',
@@ -401,58 +218,16 @@ export const BUILTIN_THEME_PACKS: readonly ThemePack[] = [
       emptyArt: 'sprout',
       goalArt: 'plant',
       chartColors: ['#0e7468', '#0284c7', '#10b981', '#f59e0b', '#6366f1', '#14b8a6', '#84cc16', '#64748b'],
-      greeting: 'Mỗi khoản tiết kiệm nhỏ đều giúp cây mục tiêu lớn dần.',
     },
-    source: 'builtin',
   },
-  {
-    schemaVersion: 2,
-    id: 'soft-blue',
-    name: 'DEFT Soft Blue (Cổ điển)',
-    description: 'Giao diện tài chính tối giản nguyên bản: Inter sắc nét, viền mảnh 1px, icon Lucide, không họa tiết.',
-    category: 'default',
+  'soft-blue': {
+    description:
+      'Giao diện tài chính tối giản nguyên bản: Inter sắc nét, viền mảnh 1px, icon Lucide, không họa tiết.',
     icon: 'layers',
-    previewSwatches: ['#f5f8fc', '#2f6fed', '#eef4ff'],
-    light: {
-      canvas: '#f5f8fc',
-      sidebar: '#f0f5fb',
-      surface: '#ffffff',
-      subtle: '#eff4fb',
-      hairline: '#e2eaf4',
-      ink: '#0f172a',
-      inkSecondary: '#475569',
-      inkMuted: '#52627a',
-      brandPrimary: '#2f6fed',
-      brandHover: '#245cd4',
-      brandSoft: '#eef4ff',
-      brandBorder: '#c7d9fc',
-      brandText: '#2155c4',
-      skinBorder: '#e2eaf4',
-      skinShadow: '#dbe6f5',
-    },
-    dark: {
-      canvas: '#0b1120',
-      sidebar: '#101828',
-      surface: '#151f32',
-      subtle: '#1d293e',
-      hairline: '#27354f',
-      ink: '#f8fafc',
-      inkSecondary: '#9fb0c9',
-      inkMuted: '#94a7c4',
-      brandPrimary: '#2f6fed',
-      brandHover: '#245cd4',
-      brandSoft: 'rgba(79, 134, 247, 0.14)',
-      brandBorder: 'rgba(114, 161, 255, 0.3)',
-      brandText: '#93bbfd',
-      skinBorder: '#27354f',
-      skinShadow: '#050811',
-    },
     backdrop: {
       type: 'none',
     },
     skin: {
-      surfaceStyle: 'clean',
-      radiusPreset: 'modern',
       fontPreset: 'inter',
       navStyle: 'docked',
       iconContainer: 'soft',
@@ -468,9 +243,32 @@ export const BUILTIN_THEME_PACKS: readonly ThemePack[] = [
       goalArt: 'bar',
       chartColors: ['#2563eb', '#0ea5e9', '#10b981', '#f59e0b', '#6366f1', '#ec4899', '#14b8a6', '#f97316'],
     },
-    source: 'builtin',
   },
-];
+};
+
+export const BUILTIN_THEME_PACKS: readonly ThemePack[] = SHARED_THEME_PACKS.map((shared) => {
+  const ext = WEB_THEME_EXTENSIONS[shared.id];
+  return {
+    schemaVersion: 2,
+    id: shared.id,
+    name: shared.name,
+    description: ext.description,
+    category: shared.category,
+    icon: ext.icon,
+    ...(ext.eventWindow ? { eventWindow: ext.eventWindow } : {}),
+    previewSwatches: [...shared.previewSwatches] as [string, string, string],
+    light: { ...shared.light },
+    dark: { ...shared.dark },
+    backdrop: ext.backdrop,
+    skin: {
+      surfaceStyle: shared.surfaceStyle,
+      radiusPreset: shared.radiusPreset,
+      ...ext.skin,
+      ...(shared.greeting ? { greeting: shared.greeting } : {}),
+    },
+    source: 'builtin',
+  };
+});
 
 export function getDefaultThemePack(): ThemePack {
   return BUILTIN_THEME_PACKS.find((p) => p.id === DEFAULT_PACK_ID) ?? BUILTIN_THEME_PACKS[0];

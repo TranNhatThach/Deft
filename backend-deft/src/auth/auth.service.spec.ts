@@ -7,6 +7,7 @@ import { plainToInstance } from 'class-transformer';
 import * as bcrypt from 'bcrypt';
 import { AuthService } from './auth.service';
 import { TurnstileService } from './turnstile.service';
+import { MailService } from './mail.service';
 import { PrismaService } from '../prisma/prisma.service';
 import { RegisterDto } from './dto/register.dto';
 import { ChangePasswordDto } from './dto/change-password.dto';
@@ -17,6 +18,7 @@ describe('AuthService & TurnstileService', () => {
   let prismaMock: any;
   let jwtMock: any;
   let turnstileMock: any;
+  let mailMock: any;
   let configValues: Record<string, string>;
 
   beforeEach(async () => {
@@ -51,6 +53,7 @@ describe('AuthService & TurnstileService', () => {
 
     jwtMock = { sign: jest.fn().mockReturnValue('mock_access_token') };
     turnstileMock = { verifyToken: jest.fn().mockResolvedValue(undefined) };
+    mailMock = { sendPasswordResetEmail: jest.fn().mockResolvedValue(false) };
 
     const module: TestingModule = await Test.createTestingModule({
       providers: [
@@ -58,6 +61,7 @@ describe('AuthService & TurnstileService', () => {
         { provide: PrismaService, useValue: prismaMock },
         { provide: JwtService, useValue: jwtMock },
         { provide: TurnstileService, useValue: turnstileMock },
+        { provide: MailService, useValue: mailMock },
         {
           provide: ConfigService,
           useValue: { get: jest.fn((key: string) => configValues[key]) },
@@ -265,13 +269,21 @@ describe('AuthService & TurnstileService', () => {
       expect(prismaMock.passwordResetToken.create).toHaveBeenCalled();
     });
 
-    it('hides dev_reset_token when NODE_ENV is production', async () => {
+    it('hides dev_reset_token when NODE_ENV is production or when email is sent via Resend', async () => {
       configValues.NODE_ENV = 'production';
       prismaMock.user.findUnique.mockResolvedValue({ id: 'u-1', email: 'real@deft.app' });
       prismaMock.passwordResetToken.updateMany.mockResolvedValue({ count: 0 });
       prismaMock.passwordResetToken.create.mockResolvedValue({ id: 'prt-1' });
       const res = await service.forgotPassword({ email: 'real@deft.app' });
       expect(res.dev_reset_token).toBeUndefined();
+      expect(mailMock.sendPasswordResetEmail).toHaveBeenCalledWith(
+        expect.objectContaining({ to: 'real@deft.app', expiresInMinutes: 30 }),
+      );
+
+      configValues.NODE_ENV = 'development';
+      mailMock.sendPasswordResetEmail.mockResolvedValueOnce(true);
+      const sentRes = await service.forgotPassword({ email: 'real@deft.app' });
+      expect(sentRes.dev_reset_token).toBeUndefined();
     });
 
     it('resets password atomically and revokes all refresh tokens', async () => {
@@ -320,6 +332,37 @@ describe('AuthService & TurnstileService', () => {
         get: jest.fn().mockReturnValue('turnstile-secret'),
       } as unknown as ConfigService);
       await expect(svc.verifyToken('')).rejects.toThrow(ForbiddenException);
+    });
+  });
+
+  describe('MailService', () => {
+    it('skips cleanly when RESEND_API_KEY is unset and handles network errors without throwing', async () => {
+      const noKeyMail = new MailService({ get: jest.fn().mockReturnValue('') } as unknown as ConfigService);
+      await expect(
+        noKeyMail.sendPasswordResetEmail({ to: 'a@b.com', resetToken: 'tok-123' }),
+      ).resolves.toBe(false);
+
+      const originalFetch = global.fetch;
+      try {
+        global.fetch = jest.fn().mockResolvedValue({ ok: true, status: 200 } as Response);
+        const okMail = new MailService({
+          get: jest.fn((k: string) => (k === 'RESEND_API_KEY' ? 're_test_123' : 'DEFT <no-reply@deft.app>')),
+        } as unknown as ConfigService);
+        await expect(
+          okMail.sendPasswordResetEmail({ to: 'a@b.com', resetToken: 'tok-123' }),
+        ).resolves.toBe(true);
+        expect(global.fetch).toHaveBeenCalledWith(
+          'https://api.resend.com/emails',
+          expect.objectContaining({ method: 'POST' }),
+        );
+
+        global.fetch = jest.fn().mockRejectedValue(new Error('network down'));
+        await expect(
+          okMail.sendPasswordResetEmail({ to: 'a@b.com', resetToken: 'tok-123' }),
+        ).resolves.toBe(false);
+      } finally {
+        global.fetch = originalFetch;
+      }
     });
   });
 });

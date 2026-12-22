@@ -18,10 +18,14 @@ const outDir = fs.mkdtempSync(path.join(os.tmpdir(), 'deft-mobile-tests-'));
 
 const entryFiles = [
   path.resolve(projectRoot, '../shared/types.ts'),
+  path.resolve(projectRoot, '../shared/themes.ts'),
   path.resolve(projectRoot, 'src/constants/theme.ts'),
+  path.resolve(projectRoot, 'src/utils/csv.ts'),
   path.resolve(projectRoot, 'src/api/mappers.ts'),
   path.resolve(projectRoot, 'src/components/iconRegistry.ts'),
   path.resolve(projectRoot, 'src/__tests__/theme.test.ts'),
+  path.resolve(projectRoot, 'src/__tests__/csv.test.ts'),
+  path.resolve(projectRoot, 'src/__tests__/themeParity.test.ts'),
   path.resolve(projectRoot, 'src/__tests__/mappers.test.ts'),
   path.resolve(projectRoot, 'src/__tests__/iconRegistry.test.ts'),
 ];
@@ -56,6 +60,8 @@ try {
   } else {
     const testFiles = [
       path.join(outDir, 'mobile-deft/src/__tests__/theme.test.js'),
+      path.join(outDir, 'mobile-deft/src/__tests__/csv.test.js'),
+      path.join(outDir, 'mobile-deft/src/__tests__/themeParity.test.js'),
       path.join(outDir, 'mobile-deft/src/__tests__/mappers.test.js'),
       path.join(outDir, 'mobile-deft/src/__tests__/iconRegistry.test.js'),
     ];

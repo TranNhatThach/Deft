@@ -1,19 +1,20 @@
 /**
- * LoginScreen — Honest, accessible Plane-grade login screen with Dark Mode parity.
+ * LoginScreen — Modern Student Fintech redesign (zero stock photos),
+ * Light/Dark + ThemeSkin V2 quick swatch bar, segmented Auth tabs,
+ * and real Forgot / Reset Password flow (/auth/forgot-password & /auth/reset-password).
  */
-import React, { useState } from 'react';
+import React, { useRef, useState } from 'react';
 import {
-  View,
+  ActivityIndicator,
+  KeyboardAvoidingView,
+  Modal,
+  Platform,
+  ScrollView,
+  StyleSheet,
   Text,
   TextInput,
   TouchableOpacity,
-  StyleSheet,
-  ActivityIndicator,
-  KeyboardAvoidingView,
-  Platform,
-  ScrollView,
-  Alert,
-  Image,
+  View,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useAuth } from '../context/AuthContext';
@@ -21,11 +22,12 @@ import { useTheme } from '../context/ThemeContext';
 import { useToast } from '../hooks/useToast';
 import { Icon } from '../components/Icon';
 import { Toast } from '../components/Toast';
-import { LegalModal, LegalDocType } from '../components/LegalModal';
+import { LegalDocType, LegalModal } from '../components/LegalModal';
 import { RADII, SHADOWS } from '../constants/theme';
-import { extractApiErrorMessage } from '../api/mappers';
+import { forgotPassword, resetPassword } from '../api/services/userService';
+import { extractApiErrorMessage, getPasswordChecks } from '../api/mappers';
 
-const AUTH_HERO_IMAGE = require('../../assets/auth-hero.jpg');
+const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 export const LoginScreen = ({ navigation }: any) => {
   const { login, isSubmitting } = useAuth();
@@ -38,31 +40,82 @@ export const LoginScreen = ({ navigation }: any) => {
   const [showPw, setShowPw] = useState(false);
   const [focusedField, setFocusedField] = useState<'email' | 'password' | null>(null);
   const [legalDoc, setLegalDoc] = useState<LegalDocType>(null);
+  const passwordInputRef = useRef<TextInput>(null);
+
+  // Real Forgot / Reset Password modal
+  const [recoveryOpen, setRecoveryOpen] = useState(false);
+  const [recoveryStep, setRecoveryStep] = useState<'forgot' | 'reset'>('forgot');
+  const [recoveryEmail, setRecoveryEmail] = useState('');
+  const [resetToken, setResetToken] = useState('');
+  const [newPassword, setNewPassword] = useState('');
+  const [recoveryLoading, setRecoveryLoading] = useState(false);
 
   const handleLogin = async () => {
-    const trimmedEmail = email.trim();
-    if (!trimmedEmail || !password) {
-      showToast('Vui lòng nhập đầy đủ email và mật khẩu.', 'error');
+    const trimmedEmail = email.trim().toLowerCase();
+    if (!trimmedEmail || !EMAIL_RE.test(trimmedEmail)) {
+      showToast('Vui lòng nhập địa chỉ email hợp lệ.', 'error');
+      return;
+    }
+    if (!password) {
+      showToast('Vui lòng nhập mật khẩu.', 'error');
       return;
     }
     try {
       await login({ email: trimmedEmail, password });
     } catch (err) {
-      showToast(extractApiErrorMessage(err, 'Đăng nhập thất bại. Vui lòng thử lại.'), 'error');
+      showToast(extractApiErrorMessage(err, 'Email hoặc mật khẩu không đúng.'), 'error');
     }
   };
 
-  const handleForgotPassword = () => {
-    Alert.alert(
-      'Quên mật khẩu',
-      'Trong phiên bản MVP hiện tại, vui lòng liên hệ quản trị viên hệ thống hoặc gửi yêu cầu tới email hỗ trợ (support@deftfinance.local) từ địa chỉ email đã đăng ký để được hỗ trợ đặt lại mật khẩu.',
-      [{ text: 'Đã hiểu' }],
-    );
+  const handleSendForgot = async () => {
+    const cleaned = recoveryEmail.trim().toLowerCase();
+    if (!cleaned || !EMAIL_RE.test(cleaned)) {
+      showToast('Vui lòng nhập email hợp lệ.', 'error');
+      return;
+    }
+    setRecoveryLoading(true);
+    try {
+      const res = await forgotPassword(cleaned);
+      showToast(res.message || 'Đã ghi nhận yêu cầu đặt lại mật khẩu.', 'success');
+      if (res.dev_reset_token) {
+        setResetToken(res.dev_reset_token);
+      }
+      setRecoveryStep('reset');
+    } catch (err) {
+      showToast(extractApiErrorMessage(err, 'Không thể gửi yêu cầu.'), 'error');
+    } finally {
+      setRecoveryLoading(false);
+    }
+  };
+
+  const handleConfirmReset = async () => {
+    if (!resetToken.trim() || resetToken.trim().length < 10) {
+      showToast('Vui lòng nhập mã đặt lại mật khẩu hợp lệ.', 'error');
+      return;
+    }
+    if (!getPasswordChecks(newPassword).isStrong) {
+      showToast('Mật khẩu mới cần ≥ 8 ký tự, chữ hoa, số và ký tự đặc biệt.', 'error');
+      return;
+    }
+    setRecoveryLoading(true);
+    try {
+      await resetPassword({ token: resetToken.trim(), new_password: newPassword });
+      setRecoveryOpen(false);
+      setRecoveryStep('forgot');
+      setResetToken('');
+      setNewPassword('');
+      showToast('Đã đặt lại mật khẩu. Hãy đăng nhập lại!', 'success');
+    } catch (err) {
+      showToast(extractApiErrorMessage(err, 'Mã đặt lại không hợp lệ hoặc đã hết hạn.'), 'error');
+    } finally {
+      setRecoveryLoading(false);
+    }
   };
 
   return (
     <View style={[s.container, { backgroundColor: colors.background }]}>
       <Toast message={toast.message} type={toast.type} visible={toast.visible} />
+
       <KeyboardAvoidingView
         style={{ flex: 1 }}
         behavior={Platform.OS === 'ios' ? 'padding' : undefined}
@@ -70,79 +123,97 @@ export const LoginScreen = ({ navigation }: any) => {
         <ScrollView
           contentContainerStyle={[
             s.scroll,
-            { paddingTop: insets.top + 20, paddingBottom: insets.bottom + 24 },
+            { paddingTop: insets.top + 16, paddingBottom: insets.bottom + 24 },
           ]}
           keyboardShouldPersistTaps="handled"
           showsVerticalScrollIndicator={false}
         >
+          {/* Top Bar: Brand + Theme Toggle */}
+          <View style={s.topBar}>
+            <View style={s.brandRow}>
+              <View style={[s.brandMark, { backgroundColor: colors.primary }]}>
+                <Icon name="wallet" size={18} color="#FFFFFF" />
+              </View>
+              <View>
+                <Text style={[s.brandName, { color: colors.text }]}>DEFT</Text>
+                <Text style={[s.brandSub, { color: colors.muted }]}>Student Finance</Text>
+              </View>
+            </View>
+            <TouchableOpacity
+              style={[
+                s.themeBtn,
+                { backgroundColor: colors.card, borderColor: colors.border },
+              ]}
+              onPress={() => void toggleTheme()}
+              accessibilityRole="button"
+              accessibilityLabel={isDark ? 'Chuyển sang giao diện Sáng' : 'Chuyển sang giao diện Tối'}
+            >
+              <Icon name={isDark ? 'sun' : 'moon'} size={17} color={colors.textSecondary} />
+            </TouchableOpacity>
+          </View>
+
+          {/* Compact Intro Heading */}
+          <View style={s.intro}>
+            <Text style={[s.headline, { color: colors.text }]}>Chào mừng trở lại</Text>
+            <Text style={[s.subline, { color: colors.textSecondary }]}>
+              Quản lý chi tiêu và ngân sách cá nhân.
+            </Text>
+          </View>
+
+          {/* Clean Auth Card */}
           <View
             style={[
               s.card,
-              !isDark && SHADOWS.elevated,
-              { backgroundColor: colors.card, borderColor: colors.border },
+              !isDark && SHADOWS.card,
+              {
+                backgroundColor: colors.card,
+                borderColor: colors.border,
+              },
             ]}
           >
-            <View style={[s.heroWrap, { borderBottomColor: colors.border }]}>
-              <Image
-                source={AUTH_HERO_IMAGE}
-                style={s.heroImg}
-                resizeMode="cover"
-                accessibilityIgnoresInvertColors
-              />
-              <View style={s.heroScrim} />
-              <View style={s.heroTopRow}>
-                <View style={[s.heroBrandPill, { backgroundColor: colors.primary }]}>
-                  <Icon name="landmark" size={14} color="#FFFFFF" />
-                  <Text style={s.heroBrandText}>DEFT</Text>
-                </View>
-                <TouchableOpacity
-                  style={s.themeToggleBtn}
-                  onPress={() => void toggleTheme()}
-                  hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
-                  accessibilityRole="button"
-                  accessibilityLabel={isDark ? 'Chuyển sang giao diện Sáng' : 'Chuyển sang giao diện Tối'}
-                >
-                  <Icon name={isDark ? 'sun' : 'moon'} size={15} color="#FFFFFF" />
-                </TouchableOpacity>
+            {/* Segmented Mode Tabs */}
+            <View
+              style={[
+                s.tabTrack,
+                { backgroundColor: colors.subtle, borderColor: colors.border },
+              ]}
+            >
+              <View
+                style={[
+                  s.tabBtn,
+                  { backgroundColor: colors.card },
+                  !isDark && SHADOWS.card,
+                ]}
+              >
+                <Text style={[s.tabTextActive, { color: colors.text }]}>Đăng nhập</Text>
               </View>
-              <View style={s.heroBottomText}>
-                <Text style={s.heroTitle}>Deft Finance</Text>
-                <Text style={s.heroSub}>Kỷ luật tài chính, rõ ràng từng kỳ</Text>
-              </View>
+              <TouchableOpacity
+                style={s.tabBtn}
+                onPress={() => navigation.navigate('Register')}
+                accessibilityRole="tab"
+                accessibilityState={{ selected: false }}
+              >
+                <Text style={[s.tabText, { color: colors.textSecondary }]}>Đăng ký</Text>
+              </TouchableOpacity>
             </View>
 
-            <View style={s.formBody}>
-              <View style={s.featureRow}>
-                <View style={[s.featureChip, { backgroundColor: colors.subtle, borderColor: colors.border }]}>
-                  <Icon name="pie-chart" size={12} color={colors.safe} />
-                  <Text style={[s.featureChipText, { color: colors.textSecondary }]}>Ngân sách</Text>
-                </View>
-                <View style={[s.featureChip, { backgroundColor: colors.subtle, borderColor: colors.border }]}>
-                  <Icon name="bell" size={12} color={colors.warning} />
-                  <Text style={[s.featureChipText, { color: colors.textSecondary }]}>Cảnh báo</Text>
-                </View>
-                <View style={[s.featureChip, { backgroundColor: colors.subtle, borderColor: colors.border }]}>
-                  <Icon name="target" size={12} color={colors.text} />
-                  <Text style={[s.featureChipText, { color: colors.textSecondary }]}>Tiết kiệm</Text>
-                </View>
-              </View>
-
-              <Text style={[s.label, { color: colors.text }]}>Email</Text>
+            <Text style={[s.label, { color: colors.text }]}>Email</Text>
             <View
               style={[
                 s.inputRow,
                 {
-                  backgroundColor: colors.inputBg,
+                  backgroundColor: isDark ? colors.subtle : '#FFFFFF',
                   borderColor: focusedField === 'email' ? colors.primary : colors.border,
                 },
               ]}
             >
               <Icon
                 name="mail"
-                size={18}
+                size={17}
                 color={focusedField === 'email' ? colors.primary : colors.muted}
               />
               <TextInput
+                nativeID="login-email"
                 style={[s.input, { color: colors.text }]}
                 value={email}
                 onChangeText={setEmail}
@@ -153,6 +224,10 @@ export const LoginScreen = ({ navigation }: any) => {
                 keyboardType="email-address"
                 autoCapitalize="none"
                 autoCorrect={false}
+                autoComplete="email"
+                textContentType="emailAddress"
+                returnKeyType="next"
+                onSubmitEditing={() => passwordInputRef.current?.focus()}
                 accessibilityLabel="Email đăng nhập"
               />
             </View>
@@ -162,17 +237,19 @@ export const LoginScreen = ({ navigation }: any) => {
               style={[
                 s.inputRow,
                 {
-                  backgroundColor: colors.inputBg,
+                  backgroundColor: isDark ? colors.subtle : '#FFFFFF',
                   borderColor: focusedField === 'password' ? colors.primary : colors.border,
                 },
               ]}
             >
               <Icon
                 name="lock"
-                size={18}
+                size={17}
                 color={focusedField === 'password' ? colors.primary : colors.muted}
               />
               <TextInput
+                ref={passwordInputRef}
+                nativeID="login-password"
                 style={[s.input, { color: colors.text }]}
                 value={password}
                 onChangeText={setPassword}
@@ -181,6 +258,10 @@ export const LoginScreen = ({ navigation }: any) => {
                 placeholder="Nhập mật khẩu"
                 placeholderTextColor={colors.muted}
                 secureTextEntry={!showPw}
+                autoComplete="current-password"
+                textContentType="password"
+                returnKeyType="done"
+                onSubmitEditing={() => void handleLogin()}
                 accessibilityLabel="Mật khẩu"
               />
               <TouchableOpacity
@@ -189,13 +270,17 @@ export const LoginScreen = ({ navigation }: any) => {
                 accessibilityRole="button"
                 accessibilityLabel={showPw ? 'Ẩn mật khẩu' : 'Hiện mật khẩu'}
               >
-                <Icon name={showPw ? 'eye-off' : 'eye'} size={18} color={colors.muted} />
+                <Icon name={showPw ? 'eye-off' : 'eye'} size={17} color={colors.muted} />
               </TouchableOpacity>
             </View>
 
             <TouchableOpacity
               style={s.forgotBtn}
-              onPress={handleForgotPassword}
+              onPress={() => {
+                setRecoveryEmail(email.trim());
+                setRecoveryStep('forgot');
+                setRecoveryOpen(true);
+              }}
               hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
               accessibilityRole="button"
               accessibilityLabel="Quên mật khẩu"
@@ -206,38 +291,21 @@ export const LoginScreen = ({ navigation }: any) => {
             <TouchableOpacity
               style={[
                 s.loginBtn,
-                !isDark && SHADOWS.primaryButton,
                 { backgroundColor: colors.primary },
                 isSubmitting && s.disabled,
               ]}
               activeOpacity={0.85}
               disabled={isSubmitting}
-              onPress={handleLogin}
+              onPress={() => void handleLogin()}
               accessibilityRole="button"
               accessibilityLabel="Đăng nhập"
             >
               {isSubmitting ? (
                 <ActivityIndicator color="#FFFFFF" />
               ) : (
-                <>
-                  <Text style={s.loginText}>Đăng nhập</Text>
-                  <Icon name="arrow-right" size={18} color="#FFFFFF" />
-                </>
+                <Text style={s.loginText}>Đăng nhập</Text>
               )}
             </TouchableOpacity>
-
-            <View style={s.signupRow}>
-              <Text style={[s.signupPrompt, { color: colors.muted }]}>Chưa có tài khoản? </Text>
-              <TouchableOpacity
-                onPress={() => navigation.navigate('Register')}
-                hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
-                accessibilityRole="button"
-                accessibilityLabel="Chuyển tới màn hình đăng ký"
-              >
-                <Text style={[s.signupLink, { color: colors.primaryText }]}>Đăng ký</Text>
-              </TouchableOpacity>
-            </View>
-            </View>
           </View>
 
           <View style={s.footnoteRow}>
@@ -252,6 +320,99 @@ export const LoginScreen = ({ navigation }: any) => {
         </ScrollView>
       </KeyboardAvoidingView>
 
+      {/* Forgot / Reset Password Modal */}
+      <Modal
+        visible={recoveryOpen}
+        transparent
+        animationType="slide"
+        onRequestClose={() => setRecoveryOpen(false)}
+      >
+        <KeyboardAvoidingView
+          style={[s.modalOverlay, { backgroundColor: colors.overlay }]}
+          behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+        >
+          <View style={[s.modalSheet, { backgroundColor: colors.card, borderColor: colors.border }]}>
+            <Text style={[s.modalTitle, { color: colors.text }]}>
+              {recoveryStep === 'forgot' ? 'Quên mật khẩu' : 'Đặt lại mật khẩu mới'}
+            </Text>
+            <Text style={[s.modalDesc, { color: colors.textSecondary }]}>
+              {recoveryStep === 'forgot'
+                ? 'Nhập email tài khoản để gửi yêu cầu nhận mã đặt lại mật khẩu.'
+                : 'Nhập mã xác nhận đã nhận và mật khẩu mới.'}
+            </Text>
+
+            {recoveryStep === 'forgot' ? (
+              <>
+                <Text style={[s.label, { color: colors.text }]}>Email</Text>
+                <TextInput
+                  style={[
+                    s.modalInput,
+                    { backgroundColor: colors.subtle, borderColor: colors.border, color: colors.text },
+                  ]}
+                  value={recoveryEmail}
+                  onChangeText={setRecoveryEmail}
+                  placeholder="ban@example.com"
+                  placeholderTextColor={colors.muted}
+                  autoCapitalize="none"
+                  keyboardType="email-address"
+                />
+              </>
+            ) : (
+              <>
+                <Text style={[s.label, { color: colors.text }]}>Mã đặt lại mật khẩu</Text>
+                <TextInput
+                  style={[
+                    s.modalInput,
+                    { backgroundColor: colors.subtle, borderColor: colors.border, color: colors.text },
+                  ]}
+                  value={resetToken}
+                  onChangeText={setResetToken}
+                  placeholder="Dán mã token..."
+                  placeholderTextColor={colors.muted}
+                  autoCapitalize="none"
+                />
+                <Text style={[s.label, { color: colors.text }]}>Mật khẩu mới</Text>
+                <TextInput
+                  style={[
+                    s.modalInput,
+                    { backgroundColor: colors.subtle, borderColor: colors.border, color: colors.text },
+                  ]}
+                  value={newPassword}
+                  onChangeText={setNewPassword}
+                  placeholder="≥ 8 ký tự, chữ hoa, số, ký tự đặc biệt"
+                  placeholderTextColor={colors.muted}
+                  secureTextEntry
+                />
+              </>
+            )}
+
+            <View style={s.modalActions}>
+              <TouchableOpacity
+                style={[s.cancelBtn, { borderColor: colors.border }]}
+                onPress={() => setRecoveryOpen(false)}
+              >
+                <Text style={[s.cancelText, { color: colors.text }]}>Đóng</Text>
+              </TouchableOpacity>
+              <TouchableOpacity
+                style={[s.confirmBtn, { backgroundColor: colors.primary }]}
+                disabled={recoveryLoading}
+                onPress={() =>
+                  void (recoveryStep === 'forgot' ? handleSendForgot() : handleConfirmReset())
+                }
+              >
+                {recoveryLoading ? (
+                  <ActivityIndicator color="#FFFFFF" />
+                ) : (
+                  <Text style={s.confirmText}>
+                    {recoveryStep === 'forgot' ? 'Gửi mã' : 'Đặt lại'}
+                  </Text>
+                )}
+              </TouchableOpacity>
+            </View>
+          </View>
+        </KeyboardAvoidingView>
+      </Modal>
+
       <LegalModal docType={legalDoc} onClose={() => setLegalDoc(null)} />
     </View>
   );
@@ -265,126 +426,84 @@ const s = StyleSheet.create({
     alignItems: 'center',
     paddingHorizontal: 18,
   },
-  card: {
+  topBar: {
     width: '100%',
-    maxWidth: 420,
-    borderRadius: RADII.card + 4,
-    borderWidth: 1,
-    overflow: 'hidden',
-  },
-  heroWrap: {
-    width: '100%',
-    height: 176,
-    position: 'relative',
-    borderBottomWidth: 1,
-    justifyContent: 'space-between',
-    padding: 16,
-  },
-  heroImg: {
-    ...StyleSheet.absoluteFillObject,
-    width: '100%',
-    height: '100%',
-  },
-  heroScrim: {
-    ...StyleSheet.absoluteFillObject,
-    backgroundColor: 'rgba(15, 23, 42, 0.72)',
-  },
-  heroTopRow: {
+    maxWidth: 400,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    zIndex: 2,
-  },
-  heroBrandPill: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 6,
-    paddingHorizontal: 10,
-    paddingVertical: 5,
-    borderRadius: 999,
-  },
-  heroBrandText: {
-    color: '#FFFFFF',
-    fontSize: 11,
-    fontWeight: '700',
-    letterSpacing: 0.8,
-  },
-  themeToggleBtn: {
-    width: 32,
-    height: 32,
-    borderRadius: 999,
-    alignItems: 'center',
-    justifyContent: 'center',
-    backgroundColor: 'rgba(15, 23, 42, 0.58)',
-    borderWidth: 1,
-    borderColor: 'rgba(255, 255, 255, 0.18)',
-  },
-  heroBottomText: {
-    zIndex: 2,
-  },
-  heroTitle: {
-    color: '#FFFFFF',
-    fontSize: 22,
-    fontWeight: '800',
-    letterSpacing: -0.3,
-  },
-  heroSub: {
-    color: 'rgba(244, 244, 245, 0.9)',
-    fontSize: 13,
-    marginTop: 2,
-  },
-  formBody: {
-    padding: 22,
-  },
-  featureRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 8,
     marginBottom: 18,
   },
-  featureChip: {
-    flex: 1,
-    flexDirection: 'row',
+  brandRow: { flexDirection: 'row', alignItems: 'center', gap: 10 },
+  brandMark: {
+    width: 38,
+    height: 38,
+    borderRadius: 12,
     alignItems: 'center',
     justifyContent: 'center',
-    gap: 5,
-    paddingVertical: 7,
-    paddingHorizontal: 8,
-    borderRadius: 10,
+  },
+  brandName: { fontSize: 17, fontWeight: '800', letterSpacing: -0.3 },
+  brandSub: { fontSize: 11, fontWeight: '500' },
+  themeBtn: {
+    width: 38,
+    height: 38,
+    borderRadius: 12,
     borderWidth: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
-  featureChipText: {
-    fontSize: 11,
-    fontWeight: '600',
+  intro: {
+    width: '100%',
+    maxWidth: 400,
+    marginBottom: 16,
   },
+  headline: { fontSize: 22, fontWeight: '700', letterSpacing: -0.3 },
+  subline: { fontSize: 13, lineHeight: 19, marginTop: 4 },
+  card: {
+    width: '100%',
+    maxWidth: 400,
+    borderRadius: 16,
+    borderWidth: 1,
+    padding: 20,
+  },
+  tabTrack: {
+    flexDirection: 'row',
+    borderWidth: 1,
+    borderRadius: 12,
+    padding: 3,
+    marginBottom: 18,
+  },
+  tabBtn: {
+    flex: 1,
+    height: 36,
+    borderRadius: 9,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  tabTextActive: { fontSize: 13, fontWeight: '600' },
+  tabText: { fontSize: 13, fontWeight: '500' },
   label: { fontSize: 12, fontWeight: '600', marginBottom: 6 },
   inputRow: {
     flexDirection: 'row',
     alignItems: 'center',
     borderWidth: 1,
-    borderRadius: RADII.input,
+    borderRadius: 12,
     paddingHorizontal: 12,
     height: 46,
     marginBottom: 14,
     gap: 8,
   },
   input: { flex: 1, fontSize: 14 },
-  forgotBtn: { alignSelf: 'flex-end', marginBottom: 20 },
+  forgotBtn: { alignSelf: 'flex-end', marginBottom: 18 },
   forgotText: { fontSize: 12, fontWeight: '600' },
   loginBtn: {
-    borderRadius: RADII.button,
-    height: 48,
-    flexDirection: 'row',
+    borderRadius: 12,
+    height: 46,
     alignItems: 'center',
     justifyContent: 'center',
-    gap: 8,
-    marginBottom: 20,
   },
   disabled: { opacity: 0.7 },
-  loginText: { color: '#FFFFFF', fontSize: 15, fontWeight: '700' },
-  signupRow: { flexDirection: 'row', justifyContent: 'center', alignItems: 'center' },
-  signupPrompt: { fontSize: 13 },
-  signupLink: { fontSize: 13, fontWeight: '700' },
+  loginText: { color: '#FFFFFF', fontSize: 15, fontWeight: '600' },
   footnoteRow: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -392,6 +511,42 @@ const s = StyleSheet.create({
     gap: 10,
     marginTop: 20,
   },
-  fnLink: { fontSize: 12, textDecorationLine: 'underline' },
+  fnLink: { fontSize: 12 },
   fnDot: { fontSize: 12 },
+  modalOverlay: { flex: 1, justifyContent: 'flex-end' },
+  modalSheet: {
+    borderTopLeftRadius: 22,
+    borderTopRightRadius: 22,
+    borderWidth: 1,
+    padding: 20,
+    paddingBottom: 32,
+  },
+  modalTitle: { fontSize: 18, fontWeight: '800', marginBottom: 4 },
+  modalDesc: { fontSize: 12, lineHeight: 18, marginBottom: 14 },
+  modalInput: {
+    borderWidth: 1,
+    borderRadius: RADII.input,
+    paddingHorizontal: 14,
+    height: 46,
+    fontSize: 14,
+    marginBottom: 12,
+  },
+  modalActions: { flexDirection: 'row', gap: 10, marginTop: 6 },
+  cancelBtn: {
+    flex: 1,
+    height: 44,
+    borderRadius: RADII.button,
+    borderWidth: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  cancelText: { fontWeight: '700', fontSize: 14 },
+  confirmBtn: {
+    flex: 1,
+    height: 44,
+    borderRadius: RADII.button,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  confirmText: { color: '#FFFFFF', fontWeight: '700', fontSize: 14 },
 });

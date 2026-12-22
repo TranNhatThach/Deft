@@ -1,14 +1,22 @@
 /**
- * useToast — Centralized toast notification hook with unmount timer cleanup.
+ * useToast — Centralized toast notification hook with optional action (e.g. Undo)
+ * and automatic unmount timer cleanup.
  */
 import { useState, useRef, useCallback, useEffect } from 'react';
 
 export type ToastType = 'success' | 'error' | 'info';
 
+export interface ToastActionOptions {
+  actionLabel?: string;
+  onAction?: () => void | Promise<void>;
+}
+
 export interface ToastState {
   message: string;
   type: ToastType;
   visible: boolean;
+  actionLabel?: string;
+  onAction?: () => void | Promise<void>;
 }
 
 export function useToast(defaultDurationMs = 3000) {
@@ -28,15 +36,26 @@ export function useToast(defaultDurationMs = 3000) {
 
   const hideToast = useCallback(() => {
     clearTimer();
-    setToast((prev) => (prev.visible ? { ...prev, visible: false, message: '' } : prev));
+    setToast({ message: '', type: 'success', visible: false });
   }, [clearTimer]);
 
   const showToast = useCallback(
-    (message: string, type: ToastType = 'success', durationMs = defaultDurationMs) => {
+    (
+      message: string,
+      type: ToastType = 'success',
+      durationMs = defaultDurationMs,
+      action?: ToastActionOptions,
+    ) => {
       clearTimer();
-      setToast({ message, type, visible: true });
+      setToast({
+        message,
+        type,
+        visible: true,
+        actionLabel: action?.actionLabel,
+        onAction: action?.onAction,
+      });
       timerRef.current = setTimeout(() => {
-        setToast((prev) => ({ ...prev, visible: false, message: '' }));
+        setToast({ message: '', type: 'success', visible: false });
         timerRef.current = null;
       }, durationMs);
     },

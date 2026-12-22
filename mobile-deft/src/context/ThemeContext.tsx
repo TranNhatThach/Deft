@@ -1,21 +1,31 @@
 /**
  * ThemeContext — Light / Dark + Shared ThemeSkin V2 Pack provider.
- * Consumes SHARED_THEME_PACKS from shared/themes.ts (zero duplication with web-deft).
+ * Consumes DEFAULT_THEME_MODE, DEFAULT_THEME_PACK_ID, and SHARED_THEME_PACKS
+ * from shared/themes.ts (single source of truth shared with web-deft).
  */
 import React, { createContext, useContext, useState, useEffect, useCallback, useMemo } from 'react';
 import { useColorScheme } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import {
+  DEFAULT_THEME_MODE,
+  DEFAULT_THEME_PACK_ID,
   SHARED_THEME_PACKS,
+  resolveSharedThemePackId,
   type SharedThemePackId,
   type SharedThemeSummary,
 } from '../../../shared/themes';
+import type { UserUiPreferences } from '../../../shared/types';
 import { DARK_COLORS, LIGHT_COLORS, ThemeColors } from '../constants/theme';
 
 export type ThemeMode = 'light' | 'dark';
 
 const MODE_STORAGE_KEY = 'theme_mode';
 const PACK_STORAGE_KEY = 'theme_pack_id';
+
+export interface PendingThemeSync {
+  seq: number;
+  patch: Pick<UserUiPreferences, 'theme' | 'packSelection'>;
+}
 
 interface ThemeContextValue {
   mode: ThemeMode;
@@ -24,9 +34,11 @@ interface ThemeContextValue {
   activePack: SharedThemeSummary;
   packs: readonly SharedThemeSummary[];
   colors: ThemeColors;
+  pendingSync: PendingThemeSync | null;
   setMode: (mode: ThemeMode) => Promise<void>;
   setPackId: (id: SharedThemePackId) => Promise<void>;
   toggleTheme: () => Promise<void>;
+  applyRemotePreferences: (prefs: { mode?: ThemeMode; packId?: SharedThemePackId }) => Promise<void>;
 }
 
 const ThemeContext = createContext<ThemeContextValue | undefined>(undefined);
@@ -56,9 +68,10 @@ function buildColors(pack: SharedThemeSummary, mode: ThemeMode): ThemeColors {
 }
 
 export const ThemeProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
-  const systemScheme = useColorScheme();
-  const [mode, setModeState] = useState<ThemeMode>(systemScheme === 'dark' ? 'dark' : 'light');
-  const [packId, setPackIdState] = useState<SharedThemePackId>('soft-blue');
+  useColorScheme();
+  const [mode, setModeState] = useState<ThemeMode>(DEFAULT_THEME_MODE);
+  const [packId, setPackIdState] = useState<SharedThemePackId>(DEFAULT_THEME_PACK_ID);
+  const [pendingSync, setPendingSync] = useState<PendingThemeSync | null>(null);
 
   useEffect(() => {
     let active = true;
@@ -71,8 +84,9 @@ export const ThemeProvider: React.FC<{ children: React.ReactNode }> = ({ childre
         if (savedMode === 'light' || savedMode === 'dark') {
           setModeState(savedMode);
         }
-        if (savedPack && SHARED_THEME_PACKS.some((p) => p.id === savedPack)) {
-          setPackIdState(savedPack as SharedThemePackId);
+        const resolved = resolveSharedThemePackId(savedPack);
+        if (resolved) {
+          setPackIdState(resolved);
         }
       })
       .catch(() => {
@@ -85,11 +99,13 @@ export const ThemeProvider: React.FC<{ children: React.ReactNode }> = ({ childre
 
   const setMode = useCallback(async (next: ThemeMode) => {
     setModeState(next);
+    setPendingSync((prev) => ({ seq: (prev?.seq ?? 0) + 1, patch: { theme: next } }));
     await AsyncStorage.setItem(MODE_STORAGE_KEY, next).catch(() => {});
   }, []);
 
   const setPackId = useCallback(async (next: SharedThemePackId) => {
     setPackIdState(next);
+    setPendingSync((prev) => ({ seq: (prev?.seq ?? 0) + 1, patch: { packSelection: next } }));
     await AsyncStorage.setItem(PACK_STORAGE_KEY, next).catch(() => {});
   }, []);
 
@@ -98,9 +114,24 @@ export const ThemeProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     await setMode(next);
   }, [mode, setMode]);
 
+  const applyRemotePreferences = useCallback(
+    async (prefs: { mode?: ThemeMode; packId?: SharedThemePackId }) => {
+      if (prefs.mode === 'light' || prefs.mode === 'dark') {
+        setModeState(prefs.mode);
+        await AsyncStorage.setItem(MODE_STORAGE_KEY, prefs.mode).catch(() => {});
+      }
+      if (prefs.packId && resolveSharedThemePackId(prefs.packId)) {
+        setPackIdState(prefs.packId);
+        await AsyncStorage.setItem(PACK_STORAGE_KEY, prefs.packId).catch(() => {});
+      }
+    },
+    [],
+  );
+
   const activePack = useMemo(
     () =>
       SHARED_THEME_PACKS.find((p) => p.id === packId) ??
+      SHARED_THEME_PACKS.find((p) => p.id === DEFAULT_THEME_PACK_ID) ??
       SHARED_THEME_PACKS[SHARED_THEME_PACKS.length - 1],
     [packId],
   );
@@ -113,11 +144,13 @@ export const ThemeProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       activePack,
       packs: SHARED_THEME_PACKS,
       colors: buildColors(activePack, mode),
+      pendingSync,
       setMode,
       setPackId,
       toggleTheme,
+      applyRemotePreferences,
     }),
-    [mode, packId, activePack, setMode, setPackId, toggleTheme],
+    [mode, packId, activePack, pendingSync, setMode, setPackId, toggleTheme, applyRemotePreferences],
   );
 
   return <ThemeContext.Provider value={value}>{children}</ThemeContext.Provider>;

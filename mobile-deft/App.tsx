@@ -12,6 +12,7 @@ import { ThemeProvider, useTheme } from './src/context/ThemeContext';
 import { AuthProvider, useAuth } from './src/context/AuthContext';
 import { NotificationBadgeProvider } from './src/context/NotificationBadgeContext';
 import { ErrorBoundary } from './src/components/ErrorBoundary';
+import { UiPreferencesSync } from './src/components/UiPreferencesSync';
 import { Icon } from './src/components/Icon';
 import { SHADOWS } from './src/constants/theme';
 
@@ -217,6 +218,7 @@ export default function App() {
       <ThemeProvider>
         <ErrorBoundary>
           <AuthProvider>
+            <UiPreferencesSync />
             <NotificationBadgeProvider>
               <RootNavigation />
             </NotificationBadgeProvider>

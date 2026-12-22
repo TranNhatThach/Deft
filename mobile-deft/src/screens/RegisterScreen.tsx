@@ -1,18 +1,18 @@
 /**
- * RegisterScreen — Strong 4-rule password checklist + required Terms/Privacy consent.
+ * RegisterScreen — Modern Student Fintech redesign (zero stock photos),
+ * segmented tabs, strong 4-rule password checklist, required Terms/Privacy consent.
  */
-import React, { useState } from 'react';
+import React, { useRef, useState } from 'react';
 import {
-  View,
-  Text,
-  TextInput,
-  TouchableOpacity,
-  ScrollView,
-  StyleSheet,
   ActivityIndicator,
   KeyboardAvoidingView,
   Platform,
-  Image,
+  ScrollView,
+  StyleSheet,
+  Text,
+  TextInput,
+  TouchableOpacity,
+  View,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useAuth } from '../context/AuthContext';
@@ -20,15 +20,13 @@ import { useTheme } from '../context/ThemeContext';
 import { useToast } from '../hooks/useToast';
 import { Icon } from '../components/Icon';
 import { Toast } from '../components/Toast';
-import { LegalModal, LegalDocType } from '../components/LegalModal';
+import { LegalDocType, LegalModal } from '../components/LegalModal';
 import { RADII, SHADOWS } from '../constants/theme';
 import { extractApiErrorMessage, getPasswordChecks } from '../api/mappers';
 
-const AUTH_HERO_IMAGE = require('../../assets/auth-hero.jpg');
-
 export const RegisterScreen = ({ navigation }: any) => {
   const { register, isSubmitting } = useAuth();
-  const { colors, isDark } = useTheme();
+  const { colors, isDark, toggleTheme } = useTheme();
   const insets = useSafeAreaInsets();
   const { toast, showToast } = useToast();
 
@@ -39,6 +37,9 @@ export const RegisterScreen = ({ navigation }: any) => {
   const [showPw, setShowPw] = useState(false);
   const [acceptedTerms, setAcceptedTerms] = useState(false);
   const [legalDoc, setLegalDoc] = useState<LegalDocType>(null);
+  const emailRef = useRef<TextInput>(null);
+  const passwordRef = useRef<TextInput>(null);
+  const confirmPwRef = useRef<TextInput>(null);
 
   const checks = getPasswordChecks(password);
   const strengthLabels = ['', 'Yếu', 'Trung bình', 'Khá mạnh', 'Mạnh'];
@@ -52,7 +53,7 @@ export const RegisterScreen = ({ navigation }: any) => {
 
   const handleRegister = async () => {
     const trimmedName = name.trim();
-    const trimmedEmail = email.trim();
+    const trimmedEmail = email.trim().toLowerCase();
 
     if (!trimmedName || !trimmedEmail || !password || !confirmPw) {
       showToast('Vui lòng điền đầy đủ thông tin đăng ký.', 'error');
@@ -105,52 +106,97 @@ export const RegisterScreen = ({ navigation }: any) => {
           keyboardShouldPersistTaps="handled"
           showsVerticalScrollIndicator={false}
         >
-          <View style={[s.heroBanner, { borderColor: colors.border }]}>
-            <Image
-              source={AUTH_HERO_IMAGE}
-              style={s.heroImg}
-              resizeMode="cover"
-              accessibilityIgnoresInvertColors
-            />
-            <View style={s.heroScrim} />
-            <TouchableOpacity
-              style={s.backBtn}
-              onPress={() => navigation.goBack()}
-              accessibilityRole="button"
-              accessibilityLabel="Quay lại đăng nhập"
-            >
-              <Icon name="arrow-left" size={18} color="#FFFFFF" />
-            </TouchableOpacity>
-            <View style={s.heroTextWrap}>
-              <Text style={s.heroTitle}>Tạo tài khoản mới</Text>
-              <Text style={s.heroSub}>Quản lý ngân sách rõ ràng cùng Deft Finance</Text>
+          {/* Top Bar */}
+          <View style={s.topBar}>
+            <View style={s.brandRow}>
+              <View style={[s.brandMark, { backgroundColor: colors.primary }]}>
+                <Icon name="wallet" size={18} color="#FFFFFF" />
+              </View>
+              <View>
+                <Text style={[s.brandName, { color: colors.text }]}>DEFT</Text>
+                <Text style={[s.brandSub, { color: colors.muted }]}>Student Finance</Text>
+              </View>
             </View>
+            <TouchableOpacity
+              style={[s.themeBtn, { backgroundColor: colors.card, borderColor: colors.border }]}
+              onPress={() => void toggleTheme()}
+              accessibilityRole="button"
+              accessibilityLabel={isDark ? 'Chuyển sang giao diện Sáng' : 'Chuyển sang giao diện Tối'}
+            >
+              <Icon name={isDark ? 'sun' : 'moon'} size={17} color={colors.textSecondary} />
+            </TouchableOpacity>
+          </View>
+
+          <View style={s.intro}>
+            <Text style={[s.headline, { color: colors.text }]}>Tạo tài khoản</Text>
+            <Text style={[s.subline, { color: colors.textSecondary }]}>
+              Quản lý chi tiêu và ngân sách cá nhân.
+            </Text>
           </View>
 
           <View
             style={[
               s.card,
-              !isDark && SHADOWS.elevated,
+              !isDark && SHADOWS.card,
               { backgroundColor: colors.card, borderColor: colors.border },
             ]}
           >
+            {/* Segmented Mode Tabs */}
+            <View
+              style={[
+                s.tabTrack,
+                { backgroundColor: colors.subtle, borderColor: colors.border },
+              ]}
+            >
+              <TouchableOpacity
+                style={s.tabBtn}
+                onPress={() => navigation.navigate('Login')}
+                accessibilityRole="tab"
+                accessibilityState={{ selected: false }}
+              >
+                <Text style={[s.tabText, { color: colors.textSecondary }]}>Đăng nhập</Text>
+              </TouchableOpacity>
+              <View
+                style={[
+                  s.tabBtn,
+                  { backgroundColor: colors.card },
+                  !isDark && SHADOWS.card,
+                ]}
+              >
+                <Text style={[s.tabTextActive, { color: colors.primaryText }]}>Đăng ký</Text>
+              </View>
+            </View>
+
             <InputField
+              nativeID="register-name"
               label="Tên hiển thị"
               icon="user"
               value={name}
               onChange={setName}
               placeholder="Ví dụ: Nguyễn Minh An"
               autoCapitalize="words"
+              autoComplete="name"
+              textContentType="name"
+              returnKeyType="next"
+              onSubmitEditing={() => emailRef.current?.focus()}
             />
             <InputField
+              inputRef={emailRef}
+              nativeID="register-email"
               label="Email"
               icon="mail"
               value={email}
               onChange={setEmail}
               placeholder="email@example.com"
               keyboardType="email-address"
+              autoComplete="email"
+              textContentType="emailAddress"
+              returnKeyType="next"
+              onSubmitEditing={() => passwordRef.current?.focus()}
             />
             <InputField
+              inputRef={passwordRef}
+              nativeID="register-password"
               label="Mật khẩu"
               icon="lock"
               value={password}
@@ -159,42 +205,53 @@ export const RegisterScreen = ({ navigation }: any) => {
               secure={!showPw}
               onToggle={() => setShowPw((prev) => !prev)}
               showToggle
+              autoComplete="new-password"
+              textContentType="newPassword"
+              returnKeyType="next"
+              onSubmitEditing={() => confirmPwRef.current?.focus()}
             />
 
-            <View style={s.strengthRow}>
-              {[0, 1, 2, 3].map((i) => (
-                <View
-                  key={i}
-                  style={[
-                    s.strengthSeg,
-                    {
-                      backgroundColor:
-                        i < checks.score ? strengthColors[checks.score] : colors.border,
-                    },
-                  ]}
-                />
-              ))}
-            </View>
-            {checks.score > 0 ? (
-              <Text style={[s.strengthLabel, { color: strengthColors[checks.score] }]}>
-                Độ mạnh: {strengthLabels[checks.score]}
-              </Text>
+            {password.length > 0 ? (
+              <>
+                <View style={s.strengthRow}>
+                  {[0, 1, 2, 3].map((i) => (
+                    <View
+                      key={i}
+                      style={[
+                        s.strengthSeg,
+                        {
+                          backgroundColor:
+                            i < checks.score ? strengthColors[checks.score] : colors.border,
+                        },
+                      ]}
+                    />
+                  ))}
+                </View>
+                <Text style={[s.strengthLabel, { color: strengthColors[checks.score] }]}>
+                  Độ mạnh: {strengthLabels[checks.score]}
+                </Text>
+                <View style={s.rulesGrid}>
+                  <PasswordRule met={checks.minLength} label="Tối thiểu 8 ký tự" />
+                  <PasswordRule met={checks.hasUpper} label="Có chữ hoa (A-Z)" />
+                  <PasswordRule met={checks.hasDigit} label="Có chữ số (0-9)" />
+                  <PasswordRule met={checks.hasSpecial} label="Có ký tự đặc biệt (!@#$...)" />
+                </View>
+              </>
             ) : null}
 
-            <View style={s.rulesGrid}>
-              <PasswordRule met={checks.minLength} label="Tối thiểu 8 ký tự" />
-              <PasswordRule met={checks.hasUpper} label="Có chữ hoa (A-Z)" />
-              <PasswordRule met={checks.hasDigit} label="Có chữ số (0-9)" />
-              <PasswordRule met={checks.hasSpecial} label="Có ký tự đặc biệt (!@#$...)" />
-            </View>
-
             <InputField
+              inputRef={confirmPwRef}
+              nativeID="register-confirm-password"
               label="Xác nhận mật khẩu"
               icon="rotate-ccw"
               value={confirmPw}
               onChange={setConfirmPw}
               placeholder="Nhập lại mật khẩu"
               secure={!showPw}
+              autoComplete="new-password"
+              textContentType="newPassword"
+              returnKeyType="done"
+              onSubmitEditing={() => void handleRegister()}
             />
 
             <View style={s.consentRow}>
@@ -203,7 +260,7 @@ export const RegisterScreen = ({ navigation }: any) => {
                   s.checkbox,
                   {
                     borderColor: acceptedTerms ? colors.primary : colors.border,
-                    backgroundColor: acceptedTerms ? colors.primary : colors.inputBg,
+                    backgroundColor: acceptedTerms ? colors.primary : colors.subtle,
                   },
                 ]}
                 onPress={() => setAcceptedTerms((prev) => !prev)}
@@ -212,10 +269,12 @@ export const RegisterScreen = ({ navigation }: any) => {
                 accessibilityState={{ checked: acceptedTerms }}
                 accessibilityLabel="Đồng ý Điều khoản sử dụng và Chính sách bảo mật"
               >
-                {acceptedTerms ? <Icon name="check" size={14} color="#FFFFFF" strokeWidth={2.5} /> : null}
+                {acceptedTerms ? (
+                  <Icon name="check" size={14} color="#FFFFFF" strokeWidth={2.5} />
+                ) : null}
               </TouchableOpacity>
               <Text style={[s.consentText, { color: colors.textSecondary }]}>
-                Tôi đã đọc và đồng ý với{' '}
+                Tôi đồng ý với{' '}
                 <Text
                   style={[s.consentLink, { color: colors.primaryText }]}
                   onPress={() => setLegalDoc('terms')}
@@ -242,7 +301,7 @@ export const RegisterScreen = ({ navigation }: any) => {
               ]}
               activeOpacity={0.85}
               disabled={isSubmitting}
-              onPress={handleRegister}
+              onPress={() => void handleRegister()}
               accessibilityRole="button"
               accessibilityLabel="Đăng ký tài khoản"
             >
@@ -250,21 +309,10 @@ export const RegisterScreen = ({ navigation }: any) => {
                 <ActivityIndicator color="#FFFFFF" />
               ) : (
                 <>
-                  <Text style={s.regBtnText}>Đăng ký</Text>
+                  <Text style={s.regBtnText}>Tạo tài khoản</Text>
                   <Icon name="arrow-right" size={18} color="#FFFFFF" />
                 </>
               )}
-            </TouchableOpacity>
-          </View>
-
-          <View style={s.loginRow}>
-            <Text style={[s.loginPrompt, { color: colors.muted }]}>Đã có tài khoản? </Text>
-            <TouchableOpacity
-              onPress={() => navigation.navigate('Login')}
-              accessibilityRole="button"
-              accessibilityLabel="Chuyển tới đăng nhập"
-            >
-              <Text style={[s.loginLink, { color: colors.primaryText }]}>Đăng nhập</Text>
             </TouchableOpacity>
           </View>
         </ScrollView>
@@ -290,6 +338,8 @@ function PasswordRule({ met, label }: { met: boolean; label: string }) {
 }
 
 function InputField({
+  inputRef,
+  nativeID,
   label,
   icon,
   value,
@@ -300,8 +350,12 @@ function InputField({
   showToggle,
   onToggle,
   autoCapitalize = 'none',
+  autoComplete,
+  textContentType,
+  returnKeyType,
+  onSubmitEditing,
 }: any) {
-  const { colors } = useTheme();
+  const { colors, isDark } = useTheme();
   const [focused, setFocused] = useState(false);
   return (
     <>
@@ -310,13 +364,15 @@ function InputField({
         style={[
           s.inputRow,
           {
-            backgroundColor: colors.inputBg,
+            backgroundColor: isDark ? colors.subtle : '#FFFFFF',
             borderColor: focused ? colors.primary : colors.border,
           },
         ]}
       >
-        <Icon name={icon} size={18} color={focused ? colors.primary : colors.muted} />
+        <Icon name={icon} size={17} color={focused ? colors.primary : colors.muted} />
         <TextInput
+          ref={inputRef}
+          nativeID={nativeID}
           style={[s.textInput, { color: colors.text }]}
           value={value}
           onChangeText={onChange}
@@ -327,6 +383,10 @@ function InputField({
           keyboardType={keyboardType}
           autoCapitalize={autoCapitalize}
           autoCorrect={false}
+          autoComplete={autoComplete}
+          textContentType={textContentType}
+          returnKeyType={returnKeyType}
+          onSubmitEditing={onSubmitEditing}
           secureTextEntry={secure}
           accessibilityLabel={label}
         />
@@ -337,7 +397,7 @@ function InputField({
             accessibilityRole="button"
             accessibilityLabel={secure ? 'Hiện mật khẩu' : 'Ẩn mật khẩu'}
           >
-            <Icon name={secure ? 'eye' : 'eye-off'} size={18} color={colors.muted} />
+            <Icon name={secure ? 'eye' : 'eye-off'} size={17} color={colors.muted} />
           </TouchableOpacity>
         ) : null}
       </View>
@@ -347,46 +407,60 @@ function InputField({
 
 const s = StyleSheet.create({
   container: { flex: 1 },
-  scroll: { paddingHorizontal: 18 },
-  heroBanner: {
-    height: 132,
-    borderRadius: RADII.card + 2,
-    borderWidth: 1,
-    overflow: 'hidden',
-    position: 'relative',
-    justifyContent: 'space-between',
-    padding: 14,
-    marginBottom: 16,
-  },
-  heroImg: {
-    ...StyleSheet.absoluteFillObject,
+  scroll: { flexGrow: 1, alignItems: 'center', paddingHorizontal: 18 },
+  topBar: {
     width: '100%',
-    height: '100%',
+    maxWidth: 400,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    marginBottom: 14,
   },
-  heroScrim: {
-    ...StyleSheet.absoluteFillObject,
-    backgroundColor: 'rgba(15, 23, 42, 0.72)',
-  },
-  backBtn: {
-    width: 36,
-    height: 36,
-    borderRadius: 10,
-    backgroundColor: 'rgba(15, 23, 42, 0.62)',
-    borderWidth: 1,
-    borderColor: 'rgba(255, 255, 255, 0.18)',
+  brandRow: { flexDirection: 'row', alignItems: 'center', gap: 10 },
+  brandMark: {
+    width: 38,
+    height: 38,
+    borderRadius: 12,
     alignItems: 'center',
     justifyContent: 'center',
-    zIndex: 2,
   },
-  heroTextWrap: { zIndex: 2 },
-  heroTitle: { color: '#FFFFFF', fontSize: 20, fontWeight: '800', letterSpacing: -0.2 },
-  heroSub: { color: 'rgba(244, 244, 245, 0.9)', fontSize: 12, marginTop: 2 },
+  brandName: { fontSize: 17, fontWeight: '800', letterSpacing: -0.3 },
+  brandSub: { fontSize: 11, fontWeight: '500' },
+  themeBtn: {
+    width: 38,
+    height: 38,
+    borderRadius: 12,
+    borderWidth: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  intro: { width: '100%', maxWidth: 400, marginBottom: 14 },
+  headline: { fontSize: 22, fontWeight: '700', letterSpacing: -0.3 },
+  subline: { fontSize: 13, lineHeight: 18, marginTop: 4 },
   card: {
-    borderRadius: RADII.card + 2,
+    width: '100%',
+    maxWidth: 400,
+    borderRadius: 16,
     borderWidth: 1,
     padding: 20,
     marginBottom: 20,
   },
+  tabTrack: {
+    flexDirection: 'row',
+    borderWidth: 1,
+    borderRadius: 12,
+    padding: 3,
+    marginBottom: 18,
+  },
+  tabBtn: {
+    flex: 1,
+    height: 36,
+    borderRadius: 9,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  tabTextActive: { fontSize: 13, fontWeight: '600' },
+  tabText: { fontSize: 13, fontWeight: '500' },
   inputLabel: { fontSize: 12, fontWeight: '600', marginBottom: 6 },
   inputRow: {
     flexDirection: 'row',
@@ -424,7 +498,7 @@ const s = StyleSheet.create({
   consentText: { flex: 1, fontSize: 12, lineHeight: 18 },
   consentLink: { fontWeight: '700', textDecorationLine: 'underline' },
   regBtn: {
-    borderRadius: RADII.button,
+    borderRadius: RADII.button + 2,
     height: 48,
     flexDirection: 'row',
     alignItems: 'center',
@@ -434,7 +508,4 @@ const s = StyleSheet.create({
   },
   disabled: { opacity: 0.65 },
   regBtnText: { color: '#FFFFFF', fontSize: 15, fontWeight: '700' },
-  loginRow: { flexDirection: 'row', justifyContent: 'center', alignItems: 'center' },
-  loginPrompt: { fontSize: 13 },
-  loginLink: { fontSize: 13, fontWeight: '700' },
 });

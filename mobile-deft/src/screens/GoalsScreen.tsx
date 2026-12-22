@@ -11,13 +11,13 @@ import {
   ActivityIndicator,
   Modal,
   TextInput,
-  Alert,
   RefreshControl,
   KeyboardAvoidingView,
   Platform,
 } from 'react-native';
 import { useFocusEffect } from '@react-navigation/native';
 import { Header } from '../components/Header';
+import { ConfirmDialog } from '../components/ConfirmDialog';
 import { Icon } from '../components/Icon';
 import { Badge } from '../components/Badge';
 import { ProgressBar } from '../components/ProgressBar';
@@ -38,13 +38,15 @@ import {
   updateSavingsGoal,
   deleteSavingsGoal,
   topUpSavingsGoal,
+  withdrawSavingsGoal,
 } from '../api/services/savingsGoalService';
+import { listCategories } from '../api/services/categoryService';
 import {
   extractApiErrorMessage,
   parseStrictAmount,
   parseValidIsoDate,
 } from '../api/mappers';
-import type { SavingsGoal } from '../../../shared/types';
+import type { Category, SavingsGoal } from '../../../shared/types';
 
 export const GoalsScreen = ({ navigation }: any) => {
   const { user } = useAuth();
@@ -53,6 +55,7 @@ export const GoalsScreen = ({ navigation }: any) => {
   const currency = user?.currency || 'VND';
 
   const [goals, setGoals] = useState<SavingsGoal[]>([]);
+  const [categories, setCategories] = useState<Category[]>([]);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState('');
@@ -65,16 +68,24 @@ export const GoalsScreen = ({ navigation }: any) => {
   const [target, setTarget] = useState('');
   const [deadline, setDeadline] = useState('');
 
-  // Top-up modal
+  // Top-up / Withdraw modal
   const [topUpGoal, setTopUpGoal] = useState<SavingsGoal | null>(null);
+  const [cashMode, setCashMode] = useState<'topup' | 'withdraw'>('topup');
   const [topUpAmount, setTopUpAmount] = useState('');
+  const [recordTx, setRecordTx] = useState(false);
+  const [selectedTxCatId, setSelectedTxCatId] = useState('');
 
   const loadData = useCallback(async (isRefresh = false) => {
     if (isRefresh) setRefreshing(true);
     else setLoading(true);
     setError('');
     try {
-      setGoals(await listSavingsGoals());
+      const [goalsData, catsData] = await Promise.all([
+        listSavingsGoals(),
+        listCategories().catch(() => [] as Category[]),
+      ]);
+      setGoals(goalsData);
+      setCategories(catsData);
     } catch (err) {
       setError(extractApiErrorMessage(err, 'Không tải được mục tiêu tiết kiệm.'));
     } finally {
@@ -151,45 +162,87 @@ export const GoalsScreen = ({ navigation }: any) => {
     }
   };
 
+  const [deleteTarget, setDeleteTarget] = useState<SavingsGoal | null>(null);
+  const [deleting, setDeleting] = useState(false);
+
   const handleDeleteGoal = (goal: SavingsGoal) => {
-    Alert.alert('Xoá mục tiêu', `Bạn có chắc muốn xoá "${goal.name}"?`, [
-      { text: 'Huỷ', style: 'cancel' },
-      {
-        text: 'Xoá',
-        style: 'destructive',
-        onPress: async () => {
-          try {
-            await deleteSavingsGoal(goal.id);
-            showToast('Đã xoá mục tiêu.', 'success');
-            await loadData(false);
-          } catch (err) {
-            showToast(extractApiErrorMessage(err, 'Xoá mục tiêu thất bại.'), 'error');
-          }
-        },
-      },
-    ]);
+    setDeleteTarget(goal);
   };
 
-  const handleTopUp = async () => {
+  const confirmDeleteGoal = async () => {
+    if (!deleteTarget) return;
+    setDeleting(true);
+    try {
+      await deleteSavingsGoal(deleteTarget.id);
+      setDeleteTarget(null);
+      showToast('Đã xoá mục tiêu.', 'success');
+      await loadData(false);
+    } catch (err) {
+      showToast(extractApiErrorMessage(err, 'Xoá mục tiêu thất bại.'), 'error');
+    } finally {
+      setDeleting(false);
+    }
+  };
+
+  const openCashModal = (goal: SavingsGoal, mode: 'topup' | 'withdraw') => {
+    setTopUpGoal(goal);
+    setCashMode(mode);
+    setTopUpAmount('');
+    setRecordTx(false);
+    const desiredType = mode === 'topup' ? 'expense' : 'income';
+    const first = categories.find((c) => c.type === desiredType);
+    setSelectedTxCatId(first?.id ?? '');
+  };
+
+  const handleCashSubmit = async () => {
     if (!topUpGoal) return;
     const parsed = parseStrictAmount(topUpAmount, currency);
     if (parsed === null) {
-      showToast('Vui lòng nhập số tiền nạp hợp lệ.', 'error');
+      showToast('Vui lòng nhập số tiền hợp lệ.', 'error');
       return;
     }
+    if (cashMode === 'withdraw' && parsed > Number(topUpGoal.saved_amount || 0)) {
+      showToast('Số tiền rút vượt quá số dư đã tiết kiệm.', 'error');
+      return;
+    }
+    if (recordTx && !selectedTxCatId) {
+      showToast('Vui lòng chọn danh mục để ghi giao dịch.', 'error');
+      return;
+    }
+
     setSaving(true);
     try {
-      await topUpSavingsGoal(topUpGoal.id, { amount: parsed });
+      const payload = {
+        amount: parsed,
+        ...(recordTx ? { record_transaction: true, category_id: selectedTxCatId } : {}),
+      };
+      if (cashMode === 'topup') {
+        await topUpSavingsGoal(topUpGoal.id, payload);
+        showToast('Đã nạp tiền vào mục tiêu!', 'success');
+      } else {
+        await withdrawSavingsGoal(topUpGoal.id, payload);
+        showToast('Đã rút tiền từ mục tiêu!', 'success');
+      }
       setTopUpGoal(null);
       setTopUpAmount('');
-      showToast('Đã nạp tiền vào mục tiêu!', 'success');
+      setRecordTx(false);
       await loadData(false);
     } catch (err) {
-      showToast(extractApiErrorMessage(err, 'Nạp tiền thất bại.'), 'error');
+      showToast(
+        extractApiErrorMessage(
+          err,
+          cashMode === 'topup' ? 'Nạp tiền thất bại.' : 'Rút tiền thất bại.',
+        ),
+        'error',
+      );
     } finally {
       setSaving(false);
     }
   };
+
+  const eligibleTxCats = categories.filter((c) =>
+    cashMode === 'topup' ? c.type === 'expense' : c.type === 'income',
+  );
 
   return (
     <View style={[s.container, { backgroundColor: colors.background }]}>
@@ -377,27 +430,48 @@ export const GoalsScreen = ({ navigation }: any) => {
                   </View>
                 </View>
 
-                <TouchableOpacity
-                  style={[
-                    s.topUpBtn,
-                    {
-                      backgroundColor: colors.primarySoftBg,
-                      borderColor: colors.primaryBorder,
-                      borderWidth: 1,
-                    },
-                  ]}
-                  onPress={() => {
-                    setTopUpGoal(g);
-                    setTopUpAmount('');
-                  }}
-                  accessibilityRole="button"
-                  accessibilityLabel={`Nạp tiền vào ${g.name}`}
-                >
-                  <Icon name="plus" size={16} color={colors.primaryText} />
-                  <Text style={[s.topUpText, { color: colors.primaryText }]}>
-                    Nạp thêm tiết kiệm
-                  </Text>
-                </TouchableOpacity>
+                <View style={s.goalActionRow}>
+                  <TouchableOpacity
+                    style={[
+                      s.topUpBtn,
+                      {
+                        flex: 1,
+                        backgroundColor: colors.primarySoftBg,
+                        borderColor: colors.primaryBorder,
+                        borderWidth: 1,
+                      },
+                    ]}
+                    onPress={() => openCashModal(g, 'topup')}
+                    accessibilityRole="button"
+                    accessibilityLabel={`Nạp tiền vào ${g.name}`}
+                  >
+                    <Icon name="plus" size={16} color={colors.primaryText} />
+                    <Text style={[s.topUpText, { color: colors.primaryText }]}>
+                      Nạp tiền
+                    </Text>
+                  </TouchableOpacity>
+                  {Number(g.saved_amount) > 0 ? (
+                    <TouchableOpacity
+                      style={[
+                        s.topUpBtn,
+                        {
+                          flex: 1,
+                          backgroundColor: colors.subtle,
+                          borderColor: colors.border,
+                          borderWidth: 1,
+                        },
+                      ]}
+                      onPress={() => openCashModal(g, 'withdraw')}
+                      accessibilityRole="button"
+                      accessibilityLabel={`Rút tiền từ ${g.name}`}
+                    >
+                      <Icon name="arrow-up-right" size={16} color={colors.textSecondary} />
+                      <Text style={[s.topUpText, { color: colors.text }]}>
+                        Rút tiền
+                      </Text>
+                    </TouchableOpacity>
+                  ) : null}
+                </View>
               </View>
             );
           })}
@@ -482,7 +556,7 @@ export const GoalsScreen = ({ navigation }: any) => {
         </KeyboardAvoidingView>
       </Modal>
 
-      {/* Top-up modal */}
+      {/* Top-up / Withdraw modal */}
       <Modal visible={!!topUpGoal} transparent animationType="slide" onRequestClose={() => setTopUpGoal(null)}>
         <KeyboardAvoidingView
           style={[s.overlay, { backgroundColor: colors.overlay }]}
@@ -490,10 +564,43 @@ export const GoalsScreen = ({ navigation }: any) => {
         >
           <View style={[s.sheet, { backgroundColor: colors.card, borderColor: colors.border }]}>
             <Text style={[s.modalTitle, { color: colors.text }]}>
-              Nạp tiền: {topUpGoal?.name}
+              {cashMode === 'topup' ? 'Nạp tiền' : 'Rút tiền'}: {topUpGoal?.name}
             </Text>
+
+            <View style={[s.modeSwitch, { backgroundColor: colors.subtle }]}>
+              {(['topup', 'withdraw'] as const).map((m) => {
+                const active = cashMode === m;
+                return (
+                  <TouchableOpacity
+                    key={m}
+                    onPress={() => {
+                      setCashMode(m);
+                      const desiredType = m === 'topup' ? 'expense' : 'income';
+                      const first = categories.find((c) => c.type === desiredType);
+                      setSelectedTxCatId(first?.id ?? '');
+                    }}
+                    style={[s.modeBtn, active && { backgroundColor: colors.card }]}
+                    accessibilityRole="button"
+                    accessibilityState={{ selected: active }}
+                  >
+                    <Text
+                      style={[
+                        s.modeBtnText,
+                        { color: active ? colors.primaryText : colors.muted },
+                      ]}
+                    >
+                      {m === 'topup' ? 'Nạp tiền' : 'Rút tiền'}
+                    </Text>
+                  </TouchableOpacity>
+                );
+              })}
+            </View>
+
             <Text style={[s.fieldLabel, { color: colors.muted }]}>
-              Số tiền nạp ({getCurrencyUnitLabel(currency)})
+              Số tiền ({getCurrencyUnitLabel(currency)})
+              {cashMode === 'withdraw' && topUpGoal
+                ? ` • Tối đa ${formatCurrency(Number(topUpGoal.saved_amount), currency)}`
+                : ''}
             </Text>
             <TextInput
               style={[
@@ -507,6 +614,65 @@ export const GoalsScreen = ({ navigation }: any) => {
               placeholder="500000"
               placeholderTextColor={colors.muted}
             />
+
+            <TouchableOpacity
+              style={[
+                s.toggleTxRow,
+                {
+                  backgroundColor: recordTx ? colors.primarySoftBg : colors.subtle,
+                  borderColor: recordTx ? colors.primaryBorder : colors.border,
+                },
+              ]}
+              onPress={() => setRecordTx((v) => !v)}
+              accessibilityRole="checkbox"
+              accessibilityState={{ checked: recordTx }}
+            >
+              <Icon
+                name={recordTx ? 'check-circle-2' : 'circle'}
+                size={18}
+                color={recordTx ? colors.primaryText : colors.muted}
+              />
+              <Text style={[s.toggleTxText, { color: colors.text }]}>
+                {cashMode === 'topup'
+                  ? 'Đồng thời ghi giao dịch chi tiêu'
+                  : 'Đồng thời ghi giao dịch thu nhập'}
+              </Text>
+            </TouchableOpacity>
+
+            {recordTx && eligibleTxCats.length > 0 ? (
+              <ScrollView
+                horizontal
+                showsHorizontalScrollIndicator={false}
+                contentContainerStyle={{ gap: 8, marginBottom: 14 }}
+              >
+                {eligibleTxCats.map((cat) => {
+                  const active = selectedTxCatId === cat.id;
+                  return (
+                    <TouchableOpacity
+                      key={cat.id}
+                      onPress={() => setSelectedTxCatId(cat.id)}
+                      style={[
+                        s.catChip,
+                        {
+                          backgroundColor: active ? colors.primary : colors.subtle,
+                          borderColor: active ? colors.primary : colors.border,
+                        },
+                      ]}
+                    >
+                      <Text
+                        style={[
+                          s.catChipText,
+                          { color: active ? '#FFFFFF' : colors.textSecondary },
+                        ]}
+                      >
+                        {cat.name}
+                      </Text>
+                    </TouchableOpacity>
+                  );
+                })}
+              </ScrollView>
+            ) : null}
+
             <View style={s.modalActions}>
               <TouchableOpacity
                 style={[s.cancelBtn, { borderColor: colors.border }]}
@@ -515,20 +681,36 @@ export const GoalsScreen = ({ navigation }: any) => {
                 <Text style={[s.cancelBtnText, { color: colors.text }]}>Huỷ</Text>
               </TouchableOpacity>
               <TouchableOpacity
-                style={[s.saveBtn, { backgroundColor: colors.safe }]}
+                style={[
+                  s.saveBtn,
+                  { backgroundColor: cashMode === 'topup' ? colors.safe : colors.primary },
+                ]}
                 disabled={saving}
-                onPress={handleTopUp}
+                onPress={() => void handleCashSubmit()}
               >
                 {saving ? (
                   <ActivityIndicator color="#FFFFFF" />
                 ) : (
-                  <Text style={s.saveBtnText}>Nạp tiền</Text>
+                  <Text style={s.saveBtnText}>
+                    {cashMode === 'topup' ? 'Xác nhận nạp' : 'Xác nhận rút'}
+                  </Text>
                 )}
               </TouchableOpacity>
             </View>
           </View>
         </KeyboardAvoidingView>
       </Modal>
+
+      <ConfirmDialog
+        visible={!!deleteTarget}
+        title="Xoá mục tiêu"
+        message={`Bạn có chắc muốn xoá "${deleteTarget?.name ?? ''}"?`}
+        confirmLabel="Xoá"
+        destructive
+        loading={deleting}
+        onCancel={() => setDeleteTarget(null)}
+        onConfirm={confirmDeleteGoal}
+      />
     </View>
   );
 };
@@ -668,4 +850,37 @@ const s = StyleSheet.create({
     alignItems: 'center',
   },
   saveBtnText: { color: '#FFFFFF', fontWeight: '700' },
+  goalActionRow: { flexDirection: 'row', gap: 8 },
+  modeSwitch: {
+    flexDirection: 'row',
+    borderRadius: 10,
+    padding: 3,
+    gap: 4,
+    marginBottom: 14,
+  },
+  modeBtn: {
+    flex: 1,
+    paddingVertical: 8,
+    borderRadius: 8,
+    alignItems: 'center',
+  },
+  modeBtnText: { fontSize: 13, fontWeight: '700' },
+  toggleTxRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    borderWidth: 1,
+    borderRadius: 12,
+    paddingHorizontal: 12,
+    paddingVertical: 10,
+    marginBottom: 12,
+  },
+  toggleTxText: { fontSize: 13, fontWeight: '600', flex: 1 },
+  catChip: {
+    borderWidth: 1,
+    borderRadius: RADII.pill,
+    paddingHorizontal: 12,
+    paddingVertical: 6,
+  },
+  catChipText: { fontSize: 12, fontWeight: '600' },
 });

@@ -40,6 +40,15 @@ export const SettingsScreen = ({ navigation }: any) => {
 
   const [notifEnabled, setNotifEnabled] = useState(user?.notifications_enabled ?? true);
   const [updatingNotif, setUpdatingNotif] = useState(false);
+  const [reminderEnabled, setReminderEnabled] = useState(
+    user?.ui_preferences?.reminderEnabled ?? false,
+  );
+  const [reminderTime, setReminderTime] = useState(
+    user?.ui_preferences?.reminderTime || '20:00',
+  );
+  const [updatingReminder, setUpdatingReminder] = useState(false);
+  const [showReminderModal, setShowReminderModal] = useState(false);
+  const [reminderTimeDraft, setReminderTimeDraft] = useState('20:00');
   const [loggingOut, setLoggingOut] = useState(false);
   const [exporting, setExporting] = useState(false);
 
@@ -67,7 +76,51 @@ export const SettingsScreen = ({ navigation }: any) => {
 
   useEffect(() => {
     setNotifEnabled(user?.notifications_enabled ?? true);
-  }, [user?.notifications_enabled]);
+    if (typeof user?.ui_preferences?.reminderEnabled === 'boolean') {
+      setReminderEnabled(user.ui_preferences.reminderEnabled);
+    }
+    if (user?.ui_preferences?.reminderTime) {
+      setReminderTime(user.ui_preferences.reminderTime);
+    }
+  }, [
+    user?.notifications_enabled,
+    user?.ui_preferences?.reminderEnabled,
+    user?.ui_preferences?.reminderTime,
+  ]);
+
+  const handleSaveReminder = async (nextEnabled: boolean, nextTime: string) => {
+    if (!/^([01]\d|2[0-3]):[0-5]\d$/.test(nextTime.trim())) {
+      showToast('Giờ nhắc phải theo định dạng HH:MM (VD: 20:00).', 'error');
+      return;
+    }
+    const prevEnabled = reminderEnabled;
+    const prevTime = reminderTime;
+    setReminderEnabled(nextEnabled);
+    setReminderTime(nextTime.trim());
+    setUpdatingReminder(true);
+    try {
+      const updated = await updateMe({
+        ui_preferences: {
+          reminderEnabled: nextEnabled,
+          reminderTime: nextTime.trim(),
+        },
+      });
+      updateUser(updated);
+      setShowReminderModal(false);
+      showToast(
+        nextEnabled
+          ? `Đã bật nhắc ghi chi tiêu lúc ${nextTime.trim()}.`
+          : 'Đã tắt nhắc ghi chi tiêu hàng ngày.',
+        'success',
+      );
+    } catch (err) {
+      setReminderEnabled(prevEnabled);
+      setReminderTime(prevTime);
+      showToast(extractApiErrorMessage(err, 'Không lưu được lịch nhắc.'), 'error');
+    } finally {
+      setUpdatingReminder(false);
+    }
+  };
 
   const handleSaveName = async () => {
     const name = displayName.trim();
@@ -312,6 +365,23 @@ export const SettingsScreen = ({ navigation }: any) => {
             toggle={notifEnabled}
             onToggle={handleToggleNotifications}
             disabled={updatingNotif}
+          />
+          <Divider />
+          <SettingRow
+            icon="calendar"
+            title="Nhắc ghi chi tiêu hàng ngày"
+            subtitle={
+              reminderEnabled
+                ? `Đồng bộ web • Hẹn lúc ${reminderTime}`
+                : 'Tạm tắt (chạm để chọn giờ)'
+            }
+            toggle={reminderEnabled}
+            onToggle={(next) => void handleSaveReminder(next, reminderTime)}
+            onPress={() => {
+              setReminderTimeDraft(reminderTime);
+              setShowReminderModal(true);
+            }}
+            disabled={updatingReminder}
           />
           <Divider />
           <View style={{ paddingVertical: 12 }}>
@@ -659,6 +729,85 @@ export const SettingsScreen = ({ navigation }: any) => {
                   <ActivityIndicator color="#FFFFFF" />
                 ) : (
                   <Text style={s.saveBtnText}>Xoá vĩnh viễn</Text>
+                )}
+              </TouchableOpacity>
+            </View>
+          </View>
+        </KeyboardAvoidingView>
+      </Modal>
+
+      {/* Daily reminder time modal */}
+      <Modal
+        visible={showReminderModal}
+        transparent
+        animationType="slide"
+        onRequestClose={() => setShowReminderModal(false)}
+      >
+        <KeyboardAvoidingView
+          style={[s.modalOverlay, { backgroundColor: colors.overlay }]}
+          behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+        >
+          <View style={[s.modalSheet, { backgroundColor: colors.card, borderColor: colors.border }]}>
+            <Text style={[s.modalTitle, { color: colors.text }]}>Giờ nhắc ghi chi tiêu</Text>
+            <Text style={[s.fieldLabel, { color: colors.muted }]}>Chọn nhanh</Text>
+            <View style={{ flexDirection: 'row', gap: 8, marginBottom: 14 }}>
+              {(['19:00', '20:00', '21:00', '22:00'] as const).map((preset) => {
+                const active = reminderTimeDraft === preset;
+                return (
+                  <TouchableOpacity
+                    key={preset}
+                    onPress={() => setReminderTimeDraft(preset)}
+                    style={{
+                      flex: 1,
+                      paddingVertical: 9,
+                      borderRadius: 10,
+                      borderWidth: 1,
+                      alignItems: 'center',
+                      borderColor: active ? colors.primary : colors.border,
+                      backgroundColor: active ? colors.primarySoftBg : colors.subtle,
+                    }}
+                  >
+                    <Text
+                      style={{
+                        fontSize: 13,
+                        fontWeight: '700',
+                        color: active ? colors.primaryText : colors.textSecondary,
+                      }}
+                    >
+                      {preset}
+                    </Text>
+                  </TouchableOpacity>
+                );
+              })}
+            </View>
+            <Text style={[s.fieldLabel, { color: colors.muted }]}>Hoặc nhập giờ (HH:MM)</Text>
+            <TextInput
+              style={[
+                s.fieldInput,
+                { backgroundColor: colors.inputBg, borderColor: colors.border, color: colors.text },
+              ]}
+              value={reminderTimeDraft}
+              onChangeText={setReminderTimeDraft}
+              placeholder="20:00"
+              placeholderTextColor={colors.muted}
+              maxLength={5}
+            />
+            <View style={s.modalActions}>
+              <TouchableOpacity
+                style={[s.cancelBtn, { borderColor: colors.border }]}
+                onPress={() => setShowReminderModal(false)}
+              >
+                <Text style={[s.cancelBtnText, { color: colors.text }]}>Huỷ</Text>
+              </TouchableOpacity>
+              <TouchableOpacity
+                style={[s.saveBtn, { backgroundColor: colors.primary }]}
+                disabled={updatingReminder}
+                onPress={() => void handleSaveReminder(true, reminderTimeDraft)}
+              >
+                {updatingReminder ? (
+                  <ActivityIndicator color="#FFFFFF" />
+                ) : (
+                  <Text style={s.saveBtnText}>Lưu & bật</Text>
                 )}
               </TouchableOpacity>
             </View>

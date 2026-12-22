@@ -16,8 +16,24 @@ import {
   mapSummaryResponse,
 } from '../mappers';
 
+export async function listPeriods(): Promise<BudgetPeriod[]> {
+  const res = await apiClient.get<BudgetPeriod[]>(API_PATHS.BUDGET_PERIODS.BASE);
+  return res.data;
+}
+
 export async function getCurrentPeriod(): Promise<BudgetPeriod | null> {
   const res = await apiClient.get<BudgetPeriod | null>(API_PATHS.BUDGET_PERIODS.CURRENT);
+  return res.data;
+}
+
+export async function copyBudgetsFromPeriod(
+  targetPeriodId: string,
+  sourcePeriodId: string,
+): Promise<Budget[]> {
+  const res = await apiClient.post<Budget[]>(
+    API_PATHS.BUDGET_PERIODS.COPY_BUDGETS(targetPeriodId),
+    { source_period_id: sourcePeriodId },
+  );
   return res.data;
 }
 

@@ -9,6 +9,7 @@
 1. **`shared/types.ts`** is the canonical contract for entities, DTO interfaces, `API_PATHS`, `BUDGET_THRESHOLDS`, `BUDGET_COLORS`, and `THEME`.
 2. **`backend-deft/prisma/schema.prisma`** and **`schema.sql`** define database tables, constraints, indexes, triggers, and PostgreSQL RLS policies. Keep Prisma models and SQL schema synchronized whenever data models evolve.
 3. **`Deft_MVP_Spec.md`** and **`Deft_UIUX_Spec.md`** define product business rules and screen specs. Do not invent competing DTO shapes or duplicate business rules in UI clients.
+4. **`shared/themes.ts`** is the single source of truth for ThemeSkin V2 palette colors, `DEFAULT_THEME_MODE`, `DEFAULT_THEME_PACK_ID`, and shared pack metadata. Both `web-deft` (`src/themes/registry.ts`) and `mobile-deft` (`ThemeContext.tsx`) must derive from it and sync user choices via `user.ui_preferences` (partial merge — never overwrite web-only fields from mobile). Keep Auth screens (`Login` / `Register`) minimal: zero threshold chips, theme pill badges, or swatch bars — theme customization lives in Settings.
 
 ---
 

@@ -11,13 +11,13 @@ import {
   ActivityIndicator,
   Modal,
   TextInput,
-  Alert,
   RefreshControl,
   KeyboardAvoidingView,
   Platform,
 } from 'react-native';
 import { useFocusEffect } from '@react-navigation/native';
 import { Header } from '../components/Header';
+import { ConfirmDialog } from '../components/ConfirmDialog';
 import { Icon } from '../components/Icon';
 import { Badge } from '../components/Badge';
 import { ProgressBar } from '../components/ProgressBar';
@@ -34,21 +34,41 @@ import { useAuth } from '../context/AuthContext';
 import { useTheme } from '../context/ThemeContext';
 import { useToast } from '../hooks/useToast';
 import {
+  applyRecurring,
   closePeriod,
+  copyBudgetsFromPeriod,
   createPeriod,
-  getBudgetScreenData,
-  upsertCategoryBudget,
+  createRecurring,
   deleteCategoryBudget,
+  deleteRecurring,
+  getBudgetScreenData,
   listCategories,
+  listPeriods,
+  listRecurring,
+  updateRecurring,
+  upsertCategoryBudget,
 } from '../api/services';
 import {
   currentMonthPeriodDates,
   extractApiErrorMessage,
   formatPeriodDateRange,
   parseStrictAmount,
+  todayIsoDate,
 } from '../api/mappers';
 import type { DashboardCategoryBudget } from '../api/mappers';
-import type { BudgetPeriod, Category } from '../../../shared/types';
+import type {
+  BudgetPeriod,
+  Category,
+  RecurringFrequency,
+  RecurringTransaction,
+  TransactionType,
+} from '../../../shared/types';
+
+const FREQUENCY_LABELS: Record<RecurringFrequency, string> = {
+  daily: 'Hàng ngày',
+  weekly: 'Hàng tuần',
+  monthly: 'Hàng tháng',
+};
 
 export const BudgetScreen = ({ navigation }: any) => {
   const { user } = useAuth();
@@ -57,26 +77,48 @@ export const BudgetScreen = ({ navigation }: any) => {
   const currency = user?.currency || 'VND';
 
   const [period, setPeriod] = useState<BudgetPeriod | null>(null);
+  const [allPeriods, setAllPeriods] = useState<BudgetPeriod[]>([]);
   const [budgets, setBudgets] = useState<DashboardCategoryBudget[]>([]);
+  const [allCategories, setAllCategories] = useState<Category[]>([]);
+  const [recurringItems, setRecurringItems] = useState<RecurringTransaction[]>([]);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState('');
   const [showCreate, setShowCreate] = useState(false);
   const [createLimit, setCreateLimit] = useState('15000000');
   const [saving, setSaving] = useState(false);
+  const [copying, setCopying] = useState(false);
+  const [applyingId, setApplyingId] = useState<string | null>(null);
   const [editingBudget, setEditingBudget] = useState<DashboardCategoryBudget | null>(null);
   const [editLimit, setEditLimit] = useState('');
   const [pickerCats, setPickerCats] = useState<Category[]>([]);
   const [showPicker, setShowPicker] = useState(false);
+
+  // Recurring modal state
+  const [showRecurringModal, setShowRecurringModal] = useState(false);
+  const [recType, setRecType] = useState<TransactionType>('expense');
+  const [recCategoryId, setRecCategoryId] = useState('');
+  const [recAmount, setRecAmount] = useState('');
+  const [recNote, setRecNote] = useState('');
+  const [recFrequency, setRecFrequency] = useState<RecurringFrequency>('monthly');
+  const [recDueDate, setRecDueDate] = useState(todayIsoDate());
 
   const loadData = useCallback(async (isRefresh = false) => {
     if (isRefresh) setRefreshing(true);
     else setLoading(true);
     setError('');
     try {
-      const data = await getBudgetScreenData();
+      const [data, periodsData, recData, catsData] = await Promise.all([
+        getBudgetScreenData(),
+        listPeriods().catch(() => [] as BudgetPeriod[]),
+        listRecurring().catch(() => [] as RecurringTransaction[]),
+        listCategories().catch(() => [] as Category[]),
+      ]);
       setPeriod(data.period);
       setBudgets(data.budgets);
+      setAllPeriods(periodsData);
+      setRecurringItems(recData);
+      setAllCategories(catsData);
     } catch (err) {
       const msg = extractApiErrorMessage(err, 'Không tải được dữ liệu ngân sách.');
       setError(msg);
@@ -119,24 +161,35 @@ export const BudgetScreen = ({ navigation }: any) => {
     }
   };
 
+  const [confirmState, setConfirmState] = useState<{
+    title: string;
+    message: string;
+    confirmLabel: string;
+    onConfirm: () => Promise<void>;
+  } | null>(null);
+  const [confirmLoading, setConfirmLoading] = useState(false);
+
   const handleClosePeriod = () => {
     if (!period?.id || period.status === 'closed') return;
-    Alert.alert('Đóng kỳ ngân sách', 'Kỳ hiện tại sẽ được đóng. Bạn có chắc?', [
-      { text: 'Huỷ', style: 'cancel' },
-      {
-        text: 'Đóng kỳ',
-        style: 'destructive',
-        onPress: async () => {
-          try {
-            await closePeriod(period.id);
-            showToast('Đã đóng kỳ ngân sách.', 'success');
-            await loadData(false);
-          } catch (err) {
-            showToast(extractApiErrorMessage(err, 'Đóng kỳ thất bại.'), 'error');
-          }
-        },
+    const periodId = period.id;
+    setConfirmState({
+      title: 'Đóng kỳ ngân sách',
+      message: 'Kỳ hiện tại sẽ được đóng. Bạn có chắc muốn tiếp tục?',
+      confirmLabel: 'Đóng kỳ',
+      onConfirm: async () => {
+        setConfirmLoading(true);
+        try {
+          await closePeriod(periodId);
+          setConfirmState(null);
+          showToast('Đã đóng kỳ ngân sách.', 'success');
+          await loadData(false);
+        } catch (err) {
+          showToast(extractApiErrorMessage(err, 'Đóng kỳ thất bại.'), 'error');
+        } finally {
+          setConfirmLoading(false);
+        }
       },
-    ]);
+    });
   };
 
   const handleSaveBudgetLimit = async () => {
@@ -166,30 +219,28 @@ export const BudgetScreen = ({ navigation }: any) => {
   const handleDeleteBudgetLimit = () => {
     if (!editingBudget?.isExisting || !editingBudget?.budgetId) return;
     const targetId = editingBudget.budgetId;
-    Alert.alert(
-      'Xoá hạn mức',
-      `Bạn có chắc muốn xoá hạn mức cho danh mục "${editingBudget.categoryName}"?`,
-      [
-        { text: 'Huỷ', style: 'cancel' },
-        {
-          text: 'Xoá',
-          style: 'destructive',
-          onPress: async () => {
-            setSaving(true);
-            try {
-              await deleteCategoryBudget(targetId);
-              setEditingBudget(null);
-              showToast('Đã xoá hạn mức danh mục.', 'success');
-              await loadData(false);
-            } catch (err) {
-              showToast(extractApiErrorMessage(err, 'Xoá hạn mức thất bại.'), 'error');
-            } finally {
-              setSaving(false);
-            }
-          },
-        },
-      ],
-    );
+    const targetName = editingBudget.categoryName;
+    setConfirmState({
+      title: 'Xoá hạn mức',
+      message: `Bạn có chắc muốn xoá hạn mức cho danh mục "${targetName}"?`,
+      confirmLabel: 'Xoá',
+      onConfirm: async () => {
+        setConfirmLoading(true);
+        setSaving(true);
+        try {
+          await deleteCategoryBudget(targetId);
+          setConfirmState(null);
+          setEditingBudget(null);
+          showToast('Đã xoá hạn mức danh mục.', 'success');
+          await loadData(false);
+        } catch (err) {
+          showToast(extractApiErrorMessage(err, 'Xoá hạn mức thất bại.'), 'error');
+        } finally {
+          setSaving(false);
+          setConfirmLoading(false);
+        }
+      },
+    });
   };
 
   const handleOpenAddCategoryBudget = async () => {
@@ -227,6 +278,114 @@ export const BudgetScreen = ({ navigation }: any) => {
     });
     setEditLimit('');
   };
+
+  const previousPeriod = period ? allPeriods.find((p) => p.id !== period.id) ?? null : null;
+
+  const handleCopyPreviousBudgets = async () => {
+    if (!period || !previousPeriod) return;
+    setCopying(true);
+    try {
+      await copyBudgetsFromPeriod(period.id, previousPeriod.id);
+      showToast('Đã sao chép hạn mức từ kỳ trước.', 'success');
+      await loadData(false);
+    } catch (err) {
+      showToast(extractApiErrorMessage(err, 'Không sao chép được hạn mức kỳ trước.'), 'error');
+    } finally {
+      setCopying(false);
+    }
+  };
+
+  const openCreateRecurring = () => {
+    const firstExp = allCategories.find((c) => c.type === 'expense');
+    setRecType('expense');
+    setRecCategoryId(firstExp?.id ?? '');
+    setRecAmount('');
+    setRecNote('');
+    setRecFrequency('monthly');
+    setRecDueDate(todayIsoDate());
+    setShowRecurringModal(true);
+  };
+
+  const handleSaveRecurring = async () => {
+    const parsedAmt = parseStrictAmount(recAmount, currency);
+    if (parsedAmt === null) {
+      showToast('Vui lòng nhập số tiền hợp lệ lớn hơn 0.', 'error');
+      return;
+    }
+    if (!recCategoryId) {
+      showToast('Vui lòng chọn danh mục.', 'error');
+      return;
+    }
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(recDueDate.trim())) {
+      showToast('Ngày đến hạn phải theo dạng YYYY-MM-DD.', 'error');
+      return;
+    }
+
+    setSaving(true);
+    try {
+      await createRecurring({
+        type: recType,
+        category_id: recCategoryId,
+        amount: parsedAmt,
+        note: recNote.trim() || null,
+        frequency: recFrequency,
+        next_due_date: recDueDate.trim(),
+      });
+      setShowRecurringModal(false);
+      showToast('Đã tạo lịch giao dịch định kỳ.', 'success');
+      await loadData(false);
+    } catch (err) {
+      showToast(extractApiErrorMessage(err, 'Không tạo được lịch định kỳ.'), 'error');
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const handleApplyRecurring = async (item: RecurringTransaction) => {
+    setApplyingId(item.id);
+    try {
+      await applyRecurring(item.id);
+      showToast('Đã ghi giao dịch định kỳ cho kỳ này.', 'success');
+      await loadData(false);
+    } catch (err) {
+      showToast(extractApiErrorMessage(err, 'Không ghi được giao dịch định kỳ.'), 'error');
+    } finally {
+      setApplyingId(null);
+    }
+  };
+
+  const handleToggleRecurring = async (item: RecurringTransaction) => {
+    try {
+      await updateRecurring(item.id, { is_active: !item.is_active });
+      showToast(item.is_active ? 'Đã tạm dừng lịch định kỳ.' : 'Đã bật lại lịch định kỳ.', 'info');
+      await loadData(false);
+    } catch (err) {
+      showToast(extractApiErrorMessage(err, 'Không cập nhật được trạng thái.'), 'error');
+    }
+  };
+
+  const handleDeleteRecurring = (item: RecurringTransaction) => {
+    setConfirmState({
+      title: 'Xoá lịch định kỳ',
+      message: `Bạn có chắc muốn xoá "${item.note || item.category?.name || 'lịch này'}"?`,
+      confirmLabel: 'Xoá',
+      onConfirm: async () => {
+        setConfirmLoading(true);
+        try {
+          await deleteRecurring(item.id);
+          setConfirmState(null);
+          showToast('Đã xoá lịch định kỳ.', 'success');
+          await loadData(false);
+        } catch (err) {
+          showToast(extractApiErrorMessage(err, 'Xoá lịch định kỳ thất bại.'), 'error');
+        } finally {
+          setConfirmLoading(false);
+        }
+      },
+    });
+  };
+
+  const recCats = allCategories.filter((c) => c.type === recType);
 
   return (
     <View style={[s.container, { backgroundColor: colors.background }]}>
@@ -340,26 +499,177 @@ export const BudgetScreen = ({ navigation }: any) => {
             )}
 
             {period.status === 'open' ? (
-              <TouchableOpacity
-                style={[
-                  s.secondaryBtn,
-                  {
-                    backgroundColor: colors.primarySoftBg,
-                    borderColor: colors.primaryBorder,
-                  },
-                ]}
-                onPress={handleOpenAddCategoryBudget}
-                accessibilityRole="button"
-                accessibilityLabel="Thêm hạn mức danh mục"
-              >
-                <Icon name="plus" size={18} color={colors.primaryText} />
-                <Text style={[s.secondaryBtnText, { color: colors.primaryText }]}>
-                  Thêm hạn mức danh mục
-                </Text>
-              </TouchableOpacity>
+              <View style={{ gap: 8 }}>
+                {previousPeriod ? (
+                  <TouchableOpacity
+                    style={[
+                      s.secondaryBtn,
+                      {
+                        backgroundColor: colors.card,
+                        borderColor: colors.border,
+                        marginBottom: 0,
+                      },
+                    ]}
+                    disabled={copying}
+                    onPress={() => void handleCopyPreviousBudgets()}
+                    accessibilityRole="button"
+                    accessibilityLabel="Sao chép hạn mức từ kỳ trước"
+                  >
+                    {copying ? (
+                      <ActivityIndicator size="small" color={colors.primary} />
+                    ) : (
+                      <Icon name="rotate-ccw" size={16} color={colors.primaryText} />
+                    )}
+                    <Text style={[s.secondaryBtnText, { color: colors.text }]}>
+                      Sao chép kỳ trước
+                    </Text>
+                  </TouchableOpacity>
+                ) : null}
+                <TouchableOpacity
+                  style={[
+                    s.secondaryBtn,
+                    {
+                      backgroundColor: colors.primarySoftBg,
+                      borderColor: colors.primaryBorder,
+                    },
+                  ]}
+                  onPress={handleOpenAddCategoryBudget}
+                  accessibilityRole="button"
+                  accessibilityLabel="Thêm hạn mức danh mục"
+                >
+                  <Icon name="plus" size={18} color={colors.primaryText} />
+                  <Text style={[s.secondaryBtnText, { color: colors.primaryText }]}>
+                    Thêm hạn mức danh mục
+                  </Text>
+                </TouchableOpacity>
+              </View>
             ) : null}
           </>
         ) : null}
+
+        {/* Recurring Transactions Section */}
+        <View style={[s.sectionRow, { marginTop: 18 }]}>
+          <Text style={[s.sectionTitle, { color: colors.text }]}>Giao dịch định kỳ</Text>
+          <TouchableOpacity
+            style={s.addRecLink}
+            onPress={openCreateRecurring}
+            accessibilityRole="button"
+            accessibilityLabel="Thêm lịch giao dịch định kỳ"
+          >
+            <Icon name="plus" size={14} color={colors.primaryText} />
+            <Text style={[s.addRecLinkText, { color: colors.primaryText }]}>Thêm lịch</Text>
+          </TouchableOpacity>
+        </View>
+
+        {recurringItems.length === 0 ? (
+          <View style={[s.recEmptyCard, { backgroundColor: colors.card, borderColor: colors.border }]}>
+            <Text style={[s.emptySub, { color: colors.muted }]}>
+              Chưa có khoản lặp lại (tiền trọ, mạng, học phí, lương...).
+            </Text>
+          </View>
+        ) : (
+          <View style={{ gap: 10, marginBottom: 8 }}>
+            {recurringItems.map((item) => {
+              const isExp = item.type === 'expense';
+              const busy = applyingId === item.id;
+              return (
+                <View
+                  key={item.id}
+                  style={[
+                    s.recCard,
+                    {
+                      backgroundColor: colors.card,
+                      borderColor: colors.border,
+                      opacity: item.is_active ? 1 : 0.65,
+                    },
+                  ]}
+                >
+                  <View style={s.recTop}>
+                    <View
+                      style={[
+                        s.catIconCircle,
+                        {
+                          backgroundColor: isExp ? colors.primarySoftBg : colors.incomeBg,
+                        },
+                      ]}
+                    >
+                      <Icon
+                        name={item.category?.icon || 'refresh-cw'}
+                        size={17}
+                        color={isExp ? colors.primaryText : colors.incomeText}
+                      />
+                    </View>
+                    <View style={{ flex: 1 }}>
+                      <Text style={[s.recTitle, { color: colors.text }]} numberOfLines={1}>
+                        {item.note || item.category?.name || 'Giao dịch định kỳ'}
+                      </Text>
+                      <Text style={[s.recMeta, TABULAR_NUMS, { color: colors.muted }]}>
+                        {FREQUENCY_LABELS[item.frequency]} • Hạn{' '}
+                        {item.next_due_date.split('T')[0].split('-').reverse().join('/')}
+                      </Text>
+                    </View>
+                    <Text
+                      style={[
+                        s.recAmt,
+                        TABULAR_NUMS,
+                        { color: isExp ? colors.overBudget : colors.incomeText },
+                      ]}
+                    >
+                      {isExp ? '-' : '+'}
+                      {formatCurrency(Number(item.amount), currency)}
+                    </Text>
+                  </View>
+
+                  <View style={s.recActions}>
+                    <TouchableOpacity
+                      style={[
+                        s.recApplyBtn,
+                        {
+                          backgroundColor: colors.primarySoftBg,
+                          borderColor: colors.primaryBorder,
+                        },
+                      ]}
+                      disabled={busy || !item.is_active}
+                      onPress={() => void handleApplyRecurring(item)}
+                      accessibilityRole="button"
+                    >
+                      {busy ? (
+                        <ActivityIndicator size="small" color={colors.primaryText} />
+                      ) : (
+                        <>
+                          <Icon name="check" size={14} color={colors.primaryText} />
+                          <Text style={[s.recApplyText, { color: colors.primaryText }]}>
+                            Ghi kỳ này
+                          </Text>
+                        </>
+                      )}
+                    </TouchableOpacity>
+                    <TouchableOpacity
+                      style={[s.recIconBtn, { backgroundColor: colors.subtle }]}
+                      onPress={() => void handleToggleRecurring(item)}
+                      accessibilityRole="button"
+                      accessibilityLabel={item.is_active ? 'Tạm dừng lịch' : 'Bật lại lịch'}
+                    >
+                      <Icon
+                        name={item.is_active ? 'lock' : 'refresh-cw'}
+                        size={14}
+                        color={colors.textSecondary}
+                      />
+                    </TouchableOpacity>
+                    <TouchableOpacity
+                      style={[s.recIconBtn, { backgroundColor: colors.expenseBg }]}
+                      onPress={() => handleDeleteRecurring(item)}
+                      accessibilityRole="button"
+                      accessibilityLabel="Xoá lịch định kỳ"
+                    >
+                      <Icon name="trash-2" size={14} color={colors.overBudget} />
+                    </TouchableOpacity>
+                  </View>
+                </View>
+              );
+            })}
+          </View>
+        )}
 
         <TouchableOpacity
           style={[s.createBtn, { backgroundColor: colors.primary }]}
@@ -535,6 +845,205 @@ export const BudgetScreen = ({ navigation }: any) => {
           </View>
         </KeyboardAvoidingView>
       </Modal>
+      {/* Create recurring transaction modal */}
+      <Modal
+        visible={showRecurringModal}
+        transparent
+        animationType="slide"
+        onRequestClose={() => setShowRecurringModal(false)}
+      >
+        <KeyboardAvoidingView
+          style={[s.modalOverlay, { backgroundColor: colors.overlay }]}
+          behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+        >
+          <View style={[s.modalSheet, { backgroundColor: colors.card, borderColor: colors.border }]}>
+            <View style={s.pickerHeader}>
+              <Text style={[s.modalTitle, { color: colors.text, marginBottom: 0 }]}>
+                Thêm lịch định kỳ
+              </Text>
+              <TouchableOpacity onPress={() => setShowRecurringModal(false)}>
+                <Icon name="x" size={20} color={colors.muted} />
+              </TouchableOpacity>
+            </View>
+
+            <View style={[s.recSegment, { backgroundColor: colors.subtle }]}>
+              {(['expense', 'income'] as const).map((t) => {
+                const active = recType === t;
+                return (
+                  <TouchableOpacity
+                    key={t}
+                    style={[s.recSegBtn, active && { backgroundColor: colors.card }]}
+                    onPress={() => {
+                      setRecType(t);
+                      const first = allCategories.find((c) => c.type === t);
+                      setRecCategoryId(first?.id ?? '');
+                    }}
+                  >
+                    <Text
+                      style={[
+                        s.recSegText,
+                        { color: active ? colors.primaryText : colors.muted },
+                      ]}
+                    >
+                      {t === 'expense' ? 'Chi tiêu' : 'Thu nhập'}
+                    </Text>
+                  </TouchableOpacity>
+                );
+              })}
+            </View>
+
+            <Text style={[s.fieldLabel, { color: colors.muted }]}>Danh mục</Text>
+            <ScrollView
+              horizontal
+              showsHorizontalScrollIndicator={false}
+              contentContainerStyle={{ gap: 8, marginBottom: 12 }}
+            >
+              {recCats.map((cat) => {
+                const active = recCategoryId === cat.id;
+                return (
+                  <TouchableOpacity
+                    key={cat.id}
+                    onPress={() => setRecCategoryId(cat.id)}
+                    style={[
+                      s.recCatChip,
+                      {
+                        backgroundColor: active ? colors.primary : colors.subtle,
+                        borderColor: active ? colors.primary : colors.border,
+                      },
+                    ]}
+                  >
+                    <Text
+                      style={[
+                        s.recCatChipText,
+                        { color: active ? '#FFFFFF' : colors.textSecondary },
+                      ]}
+                    >
+                      {cat.name}
+                    </Text>
+                  </TouchableOpacity>
+                );
+              })}
+            </ScrollView>
+
+            <Text style={[s.fieldLabel, { color: colors.muted }]}>
+              Số tiền ({getCurrencyUnitLabel(currency)})
+            </Text>
+            <TextInput
+              style={[
+                s.fieldInput,
+                TABULAR_NUMS,
+                {
+                  backgroundColor: colors.inputBg,
+                  borderColor: colors.border,
+                  color: colors.text,
+                  marginBottom: 12,
+                },
+              ]}
+              value={recAmount}
+              onChangeText={setRecAmount}
+              keyboardType={currency === 'VND' || currency === 'JPY' ? 'number-pad' : 'decimal-pad'}
+              placeholder="1500000"
+              placeholderTextColor={colors.muted}
+            />
+
+            <Text style={[s.fieldLabel, { color: colors.muted }]}>Ghi chú</Text>
+            <TextInput
+              style={[
+                s.fieldInput,
+                {
+                  backgroundColor: colors.inputBg,
+                  borderColor: colors.border,
+                  color: colors.text,
+                  marginBottom: 12,
+                },
+              ]}
+              value={recNote}
+              onChangeText={setRecNote}
+              placeholder="VD: Tiền trọ hàng tháng"
+              placeholderTextColor={colors.muted}
+            />
+
+            <Text style={[s.fieldLabel, { color: colors.muted }]}>Chu kỳ lặp lại</Text>
+            <View style={[s.recFreqRow]}>
+              {(['monthly', 'weekly', 'daily'] as const).map((freq) => {
+                const active = recFrequency === freq;
+                return (
+                  <TouchableOpacity
+                    key={freq}
+                    onPress={() => setRecFrequency(freq)}
+                    style={[
+                      s.recFreqBtn,
+                      {
+                        backgroundColor: active ? colors.primarySoftBg : colors.subtle,
+                        borderColor: active ? colors.primary : colors.border,
+                      },
+                    ]}
+                  >
+                    <Text
+                      style={[
+                        s.recFreqText,
+                        { color: active ? colors.primaryText : colors.textSecondary },
+                      ]}
+                    >
+                      {FREQUENCY_LABELS[freq]}
+                    </Text>
+                  </TouchableOpacity>
+                );
+              })}
+            </View>
+
+            <Text style={[s.fieldLabel, { color: colors.muted }]}>Ngày đến hạn (YYYY-MM-DD)</Text>
+            <TextInput
+              style={[
+                s.fieldInput,
+                TABULAR_NUMS,
+                {
+                  backgroundColor: colors.inputBg,
+                  borderColor: colors.border,
+                  color: colors.text,
+                },
+              ]}
+              value={recDueDate}
+              onChangeText={setRecDueDate}
+              placeholder="2026-12-25"
+              placeholderTextColor={colors.muted}
+            />
+
+            <View style={s.modalActions}>
+              <TouchableOpacity
+                style={[s.cancelBtn, { borderColor: colors.border }]}
+                onPress={() => setShowRecurringModal(false)}
+              >
+                <Text style={[s.cancelBtnText, { color: colors.text }]}>Huỷ</Text>
+              </TouchableOpacity>
+              <TouchableOpacity
+                style={[s.saveBtn, { backgroundColor: colors.primary }]}
+                disabled={saving}
+                onPress={() => void handleSaveRecurring()}
+              >
+                {saving ? (
+                  <ActivityIndicator color="#FFFFFF" />
+                ) : (
+                  <Text style={s.saveBtnText}>Lưu lịch</Text>
+                )}
+              </TouchableOpacity>
+            </View>
+          </View>
+        </KeyboardAvoidingView>
+      </Modal>
+
+      <ConfirmDialog
+        visible={!!confirmState}
+        title={confirmState?.title ?? ''}
+        message={confirmState?.message ?? ''}
+        confirmLabel={confirmState?.confirmLabel ?? 'Xác nhận'}
+        destructive
+        loading={confirmLoading}
+        onCancel={() => setConfirmState(null)}
+        onConfirm={() => {
+          if (confirmState) return confirmState.onConfirm();
+        }}
+      />
     </View>
   );
 };
@@ -901,4 +1410,72 @@ const s = StyleSheet.create({
     justifyContent: 'center',
   },
   deleteBtnText: { fontWeight: '700' },
+  addRecLink: { flexDirection: 'row', alignItems: 'center', gap: 4 },
+  addRecLinkText: { fontSize: 13, fontWeight: '700' },
+  recEmptyCard: {
+    borderRadius: RADII.card,
+    borderWidth: 1,
+    padding: 18,
+    alignItems: 'center',
+    marginBottom: 8,
+  },
+  recCard: {
+    borderRadius: RADII.card,
+    borderWidth: 1,
+    padding: 14,
+    gap: 10,
+  },
+  recTop: { flexDirection: 'row', alignItems: 'center' },
+  recTitle: { fontSize: 14, fontWeight: '700', marginBottom: 2 },
+  recMeta: { fontSize: 11 },
+  recAmt: { fontSize: 13, fontWeight: '800', marginLeft: 8 },
+  recActions: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  recApplyBtn: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 5,
+    borderWidth: 1,
+    borderRadius: 10,
+    paddingVertical: 8,
+  },
+  recApplyText: { fontSize: 12, fontWeight: '700' },
+  recIconBtn: {
+    width: 34,
+    height: 34,
+    borderRadius: 10,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  recSegment: {
+    flexDirection: 'row',
+    borderRadius: 10,
+    padding: 3,
+    marginBottom: 12,
+    gap: 4,
+  },
+  recSegBtn: {
+    flex: 1,
+    paddingVertical: 8,
+    borderRadius: 8,
+    alignItems: 'center',
+  },
+  recSegText: { fontSize: 13, fontWeight: '700' },
+  recCatChip: {
+    borderWidth: 1,
+    borderRadius: RADII.pill,
+    paddingHorizontal: 12,
+    paddingVertical: 6,
+  },
+  recCatChipText: { fontSize: 12, fontWeight: '600' },
+  recFreqRow: { flexDirection: 'row', gap: 8, marginBottom: 12 },
+  recFreqBtn: {
+    flex: 1,
+    borderWidth: 1,
+    borderRadius: 10,
+    paddingVertical: 8,
+    alignItems: 'center',
+  },
+  recFreqText: { fontSize: 12, fontWeight: '700' },
 });

@@ -1,8 +1,12 @@
 import { describe, expect, it, vi } from 'vitest';
 import { fireEvent, render, screen } from '@testing-library/react';
 import { parseSmartTransactionInput } from '@shared/smartInput';
-import { SHARED_THEME_PACKS } from '@shared/themes';
-import { BUILTIN_THEME_PACKS } from '@/themes/registry';
+import {
+  DEFAULT_THEME_PACK_ID,
+  SHARED_THEME_PACKS,
+  resolveSharedThemePackId,
+} from '@shared/themes';
+import { BUILTIN_THEME_PACKS, DEFAULT_PACK_ID } from '@/themes/registry';
 import { ToastProvider, useToast } from '@/contexts/ToastContext';
 
 const sampleCategories = [
@@ -63,10 +67,29 @@ describe('Smart quick-add parser (shared/smartInput)', () => {
 });
 
 describe('Shared theme registry parity', () => {
-  it('keeps SHARED_THEME_PACKS IDs aligned with web BUILTIN_THEME_PACKS', () => {
+  it('keeps SHARED_THEME_PACKS tokens, defaults, and metadata aligned with web BUILTIN_THEME_PACKS', () => {
+    expect(DEFAULT_PACK_ID).toBe(DEFAULT_THEME_PACK_ID);
     const sharedIds = SHARED_THEME_PACKS.map((p) => p.id).sort();
     const webIds = BUILTIN_THEME_PACKS.map((p) => p.id).sort();
     expect(sharedIds).toEqual(webIds);
+
+    for (const shared of SHARED_THEME_PACKS) {
+      const web = BUILTIN_THEME_PACKS.find((p) => p.id === shared.id);
+      expect(web).toBeDefined();
+      expect(web?.name).toBe(shared.name);
+      expect(web?.category).toBe(shared.category);
+      expect(web?.previewSwatches).toEqual(shared.previewSwatches);
+      expect(web?.light.brandPrimary).toBe(shared.light.brandPrimary);
+      expect(web?.dark.brandPrimary).toBe(shared.dark.brandPrimary);
+      expect(web?.skin.surfaceStyle).toBe(shared.surfaceStyle);
+      expect(web?.skin.radiusPreset).toBe(shared.radiusPreset);
+      expect(web?.skin.greeting).toBe(shared.greeting);
+    }
+
+    expect(resolveSharedThemePackId('soft-blue')).toBe('soft-blue');
+    expect(resolveSharedThemePackId('auto')).toBeNull();
+    expect(resolveSharedThemePackId('custom-ai-pack-123')).toBeNull();
+    expect(resolveSharedThemePackId(null)).toBeNull();
   });
 });
 

@@ -11,12 +11,12 @@ import {
   ScrollView,
   StyleSheet,
   ActivityIndicator,
-  Alert,
   KeyboardAvoidingView,
   Platform,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { SegmentedControl } from '../components/SegmentedControl';
+import { ConfirmDialog } from '../components/ConfirmDialog';
 import { Icon } from '../components/Icon';
 import { Toast } from '../components/Toast';
 import { RADII, SHADOWS, TABULAR_NUMS, getCurrencyUnitLabel } from '../constants/theme';
@@ -147,26 +147,35 @@ export const AddEditTransactionModalScreen = ({ navigation, route }: any) => {
     }
   };
 
+  const [confirmDeleteOpen, setConfirmDeleteOpen] = useState(false);
+
   const handleDelete = () => {
     if (!isEditing) return;
-    Alert.alert('Xoá giao dịch', 'Bạn có chắc muốn xoá giao dịch này?', [
-      { text: 'Huỷ', style: 'cancel' },
-      {
-        text: 'Xoá',
-        style: 'destructive',
-        onPress: async () => {
-          setSaving(true);
-          try {
-            await deleteTransaction(existingTx!.id);
-            navigation.goBack();
-          } catch (err) {
-            showToast(extractApiErrorMessage(err, 'Xoá giao dịch thất bại.'), 'error');
-          } finally {
-            setSaving(false);
-          }
-        },
-      },
-    ]);
+    setConfirmDeleteOpen(true);
+  };
+
+  const confirmDelete = async () => {
+    if (!isEditing) return;
+    const deletedSnapshot = {
+      type: existingTx!.type,
+      amount: Math.abs(Number(existingTx!.amount)),
+      category_id: existingTx!.categoryId,
+      note: existingTx!.note ?? null,
+      transaction_date: existingTx!.transaction_date,
+    };
+    setSaving(true);
+    try {
+      await deleteTransaction(existingTx!.id);
+      setConfirmDeleteOpen(false);
+      navigation.navigate('MainTabs', {
+        screen: 'TransactionsTab',
+        params: { deletedTx: deletedSnapshot },
+      });
+    } catch (err) {
+      showToast(extractApiErrorMessage(err, 'Xoá giao dịch thất bại.'), 'error');
+    } finally {
+      setSaving(false);
+    }
   };
 
   return (
@@ -468,6 +477,17 @@ export const AddEditTransactionModalScreen = ({ navigation, route }: any) => {
           ) : null}
         </ScrollView>
       </View>
+
+      <ConfirmDialog
+        visible={confirmDeleteOpen}
+        title="Xoá giao dịch"
+        message="Bạn có chắc muốn xoá giao dịch này? Hành động này không thể hoàn tác."
+        confirmLabel="Xoá"
+        destructive
+        loading={saving}
+        onCancel={() => setConfirmDeleteOpen(false)}
+        onConfirm={confirmDelete}
+      />
     </KeyboardAvoidingView>
   );
 };

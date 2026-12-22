@@ -68,6 +68,8 @@ export interface DashboardSummary {
   totalRemaining: number;
   spentPercent: number;
   burnRatePerDay: number;
+  safeToSpendPerDay: number;
+  daysLeft: number;
   forecastDaysLeft: number | null;
   categories: DashboardCategoryBudget[];
 }
@@ -80,7 +82,9 @@ export function isAuthEndpoint(url?: string): boolean {
     path.includes('/auth/register') ||
     path.includes('/auth/refresh') ||
     path.includes('/auth/logout') ||
-    path.includes('/auth/change-password')
+    path.includes('/auth/change-password') ||
+    path.includes('/auth/forgot-password') ||
+    path.includes('/auth/reset-password')
   );
 }
 
@@ -411,6 +415,8 @@ export function mapSummaryResponse(summary: BudgetPeriodSummaryResponse): Dashbo
     totalRemaining: remaining,
     spentPercent: Number(summary.percent_used ?? 0),
     burnRatePerDay: Number(summary.burn_rate_per_day ?? 0),
+    safeToSpendPerDay: Number(summary.safe_to_spend_per_day ?? 0),
+    daysLeft: Number(summary.days_left ?? 0),
     forecastDaysLeft:
       typeof summary.forecast_days_left === 'number' ? summary.forecast_days_left : null,
     categories: summary.by_category.map(mapCategorySummaryToDashboardCard),
@@ -427,6 +433,8 @@ export function emptyDashboardSummary(): DashboardSummary {
     totalRemaining: 0,
     spentPercent: 0,
     burnRatePerDay: 0,
+    safeToSpendPerDay: 0,
+    daysLeft: 0,
     forecastDaysLeft: null,
     categories: [],
   };

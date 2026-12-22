@@ -4,3 +4,4 @@ export * from './categoryService';
 export * from './notificationService';
 export * from './userService';
 export * from './savingsGoalService';
+export * from './recurringService';

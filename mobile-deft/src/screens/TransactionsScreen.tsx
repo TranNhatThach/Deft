@@ -11,24 +11,43 @@ import {
   ActivityIndicator,
   TextInput,
   RefreshControl,
+  Platform,
+  Share,
 } from 'react-native';
 import { useFocusEffect } from '@react-navigation/native';
 import { Header } from '../components/Header';
 import { Icon } from '../components/Icon';
+import { Toast } from '../components/Toast';
+import { SmartQuickAddBar } from '../components/SmartQuickAddBar';
 import { RADII, SHADOWS, TABULAR_NUMS, formatCurrency } from '../constants/theme';
 import { useAuth } from '../context/AuthContext';
 import { useTheme } from '../context/ThemeContext';
-import { listTransactionsPaginated } from '../api/services/transactionService';
+import { useToast } from '../hooks/useToast';
+import {
+  createTransaction,
+  listTransactionsPaginated,
+} from '../api/services/transactionService';
 import { listCategories } from '../api/services/categoryService';
+import { buildCsvContent } from '../utils/csv';
 import {
   extractApiErrorMessage,
   formatLocalIsoDate,
   todayIsoDate,
 } from '../api/mappers';
 import type { TransactionListItem } from '../api/mappers';
-import type { Category } from '../../../shared/types';
+import type {
+  Category,
+  TransactionSortOption,
+  TransactionType,
+} from '../../../shared/types';
 
 const PAGE_SIZE = 20;
+
+const SORT_OPTIONS: readonly { value: TransactionSortOption; label: string }[] = [
+  { value: 'date_desc', label: 'Mới nhất' },
+  { value: 'amount_desc', label: 'Cao → Thấp' },
+  { value: 'amount_asc', label: 'Thấp → Cao' },
+];
 
 function groupByDate(transactions: TransactionListItem[]): Record<string, TransactionListItem[]> {
   const groups: Record<string, TransactionListItem[]> = {};
@@ -53,6 +72,7 @@ function groupByDate(transactions: TransactionListItem[]): Record<string, Transa
 export const TransactionsScreen = ({ navigation, route }: any) => {
   const { user } = useAuth();
   const { colors, isDark } = useTheme();
+  const { toast, showToast, hideToast } = useToast();
   const currency = user?.currency || 'VND';
 
   const [transactions, setTransactions] = useState<TransactionListItem[]>([]);
@@ -63,6 +83,8 @@ export const TransactionsScreen = ({ navigation, route }: any) => {
   const [error, setError] = useState('');
 
   const [selectedCatId, setSelectedCatId] = useState<string | 'all'>('all');
+  const [typeFilter, setTypeFilter] = useState<'all' | TransactionType>('all');
+  const [sortBy, setSortBy] = useState<TransactionSortOption>('date_desc');
   const [filterBadgeName, setFilterBadgeName] = useState<string | null>(null);
   const [searchOpen, setSearchOpen] = useState(false);
   const [searchInput, setSearchInput] = useState('');
@@ -72,6 +94,10 @@ export const TransactionsScreen = ({ navigation, route }: any) => {
 
   const selectedCatRef = useRef(selectedCatId);
   selectedCatRef.current = selectedCatId;
+  const typeFilterRef = useRef(typeFilter);
+  typeFilterRef.current = typeFilter;
+  const sortByRef = useRef(sortBy);
+  sortByRef.current = sortBy;
   const activeSearchRef = useRef(activeSearch);
   activeSearchRef.current = activeSearch;
   const skipNextFocusRef = useRef(false);
@@ -79,6 +105,8 @@ export const TransactionsScreen = ({ navigation, route }: any) => {
   const fetchTransactions = useCallback(
     async (opts: {
       catId: string | 'all';
+      type?: 'all' | TransactionType;
+      sort?: TransactionSortOption;
       search: string;
       nextPage: number;
       append?: boolean;
@@ -89,10 +117,15 @@ export const TransactionsScreen = ({ navigation, route }: any) => {
       else setLoading(true);
       setError('');
 
+      const effectiveType = opts.type ?? typeFilterRef.current;
+      const effectiveSort = opts.sort ?? sortByRef.current;
+
       try {
         const query = {
           ...(opts.catId !== 'all' ? { category_id: opts.catId } : {}),
+          ...(effectiveType !== 'all' ? { type: effectiveType } : {}),
           ...(opts.search.trim() ? { search: opts.search.trim() } : {}),
+          sort: effectiveSort,
           page: opts.nextPage,
           limit: PAGE_SIZE,
         };
@@ -128,6 +161,38 @@ export const TransactionsScreen = ({ navigation, route }: any) => {
 
       const incomingCatId = route.params?.categoryId as string | undefined;
       const incomingCatName = route.params?.categoryName as string | undefined;
+      const deletedTx = route.params?.deletedTx as
+        | {
+            type: TransactionType;
+            amount: number;
+            category_id: string;
+            note?: string | null;
+            transaction_date: string;
+          }
+        | undefined;
+
+      if (deletedTx) {
+        navigation.setParams({ deletedTx: undefined });
+        showToast('Đã xoá giao dịch.', 'success', 6000, {
+          actionLabel: 'Hoàn tác',
+          onAction: async () => {
+            try {
+              await createTransaction(deletedTx);
+              showToast('Đã khôi phục giao dịch.', 'success');
+              await fetchTransactions({
+                catId: selectedCatRef.current,
+                type: typeFilterRef.current,
+                sort: sortByRef.current,
+                search: activeSearchRef.current,
+                nextPage: 1,
+                isRefresh: true,
+              });
+            } catch (err) {
+              showToast(extractApiErrorMessage(err, 'Không thể hoàn tác giao dịch.'), 'error');
+            }
+          },
+        });
+      }
 
       if (incomingCatId) {
         selectedCatRef.current = incomingCatId;
@@ -147,25 +212,56 @@ export const TransactionsScreen = ({ navigation, route }: any) => {
           nextPage: 1,
         });
       }
-    }, [route.params?.categoryId, route.params?.categoryName, navigation, fetchTransactions]),
+    }, [
+      route.params?.categoryId,
+      route.params?.categoryName,
+      route.params?.deletedTx,
+      navigation,
+      fetchTransactions,
+      showToast,
+    ]),
   );
 
   const handleSelectChip = (id: string | 'all') => {
     setSelectedCatId(id);
     setFilterBadgeName(null);
-    fetchTransactions({ catId: id, search: activeSearch, nextPage: 1 });
+    fetchTransactions({ catId: id, type: typeFilter, sort: sortBy, search: activeSearch, nextPage: 1 });
+  };
+
+  const handleSelectType = (nextType: 'all' | TransactionType) => {
+    setTypeFilter(nextType);
+    fetchTransactions({
+      catId: selectedCatId,
+      type: nextType,
+      sort: sortBy,
+      search: activeSearch,
+      nextPage: 1,
+    });
+  };
+
+  const handleCycleSort = () => {
+    const idx = SORT_OPTIONS.findIndex((o) => o.value === sortBy);
+    const next = SORT_OPTIONS[(idx + 1) % SORT_OPTIONS.length].value;
+    setSortBy(next);
+    fetchTransactions({
+      catId: selectedCatId,
+      type: typeFilter,
+      sort: next,
+      search: activeSearch,
+      nextPage: 1,
+    });
   };
 
   const handleSearchSubmit = () => {
     const q = searchInput.trim();
     setActiveSearch(q);
-    fetchTransactions({ catId: selectedCatId, search: q, nextPage: 1 });
+    fetchTransactions({ catId: selectedCatId, type: typeFilter, sort: sortBy, search: q, nextPage: 1 });
   };
 
   const handleClearSearch = () => {
     setSearchInput('');
     setActiveSearch('');
-    fetchTransactions({ catId: selectedCatId, search: '', nextPage: 1 });
+    fetchTransactions({ catId: selectedCatId, type: typeFilter, sort: sortBy, search: '', nextPage: 1 });
   };
 
   const handleToggleSearch = () => {
@@ -179,14 +275,56 @@ export const TransactionsScreen = ({ navigation, route }: any) => {
     if (loadingMore || page >= totalPages) return;
     fetchTransactions({
       catId: selectedCatId,
+      type: typeFilter,
+      sort: sortBy,
       search: activeSearch,
       nextPage: page + 1,
       append: true,
     });
   };
 
+  const handleExportCsv = async () => {
+    if (transactions.length === 0) {
+      showToast('Không có giao dịch nào để xuất CSV.', 'info');
+      return;
+    }
+    const csv = buildCsvContent(
+      ['Ngày', 'Loại', 'Danh mục', 'Ghi chú', `Số tiền (${currency})`],
+      transactions.map((tx) => [
+        tx.date,
+        tx.type === 'expense' ? 'Chi tiêu' : 'Thu nhập',
+        tx.categoryName,
+        tx.note ?? '',
+        Math.abs(tx.amount),
+      ]),
+    );
+    const filename = `deft-transactions-${todayIsoDate()}.csv`;
+
+    try {
+      if (Platform.OS === 'web' && typeof document !== 'undefined') {
+        const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+        const url = URL.createObjectURL(blob);
+        const anchor = document.createElement('a');
+        anchor.href = url;
+        anchor.download = filename;
+        anchor.style.display = 'none';
+        document.body.appendChild(anchor);
+        anchor.click();
+        document.body.removeChild(anchor);
+        setTimeout(() => URL.revokeObjectURL(url), 1000);
+        showToast(`Đã tải xuống ${filename}`, 'success');
+      } else {
+        await Share.share({ title: filename, message: csv });
+      }
+    } catch {
+      showToast('Không xuất được tệp CSV.', 'error');
+    }
+  };
+
+  const activeSortLabel = SORT_OPTIONS.find((o) => o.value === sortBy)?.label ?? 'Mới nhất';
+
   const filterChips = [
-    { id: 'all' as const, name: 'Tất cả', icon: 'layers' },
+    { id: 'all' as const, name: 'Tất cả', icon: 'list' },
     ...categories.map((c) => ({ id: c.id, name: c.name, icon: c.icon || 'tag' })),
   ];
   const grouped = groupByDate(transactions);
@@ -199,6 +337,14 @@ export const TransactionsScreen = ({ navigation, route }: any) => {
 
   return (
     <View style={[s.container, { backgroundColor: colors.background }]}>
+      <Toast
+        message={toast.message}
+        type={toast.type}
+        visible={toast.visible}
+        actionLabel={toast.actionLabel}
+        onAction={toast.onAction}
+        onDismiss={hideToast}
+      />
       <Header
         title="Giao dịch"
         showSearch
@@ -274,6 +420,24 @@ export const TransactionsScreen = ({ navigation, route }: any) => {
           />
         }
       >
+        {categories.length > 0 ? (
+          <SmartQuickAddBar
+            categories={categories}
+            currency={currency}
+            onCreated={() =>
+              void fetchTransactions({
+                catId: selectedCatId,
+                type: typeFilter,
+                sort: sortBy,
+                search: activeSearch,
+                nextPage: 1,
+                isRefresh: true,
+              })
+            }
+            onNotify={showToast}
+          />
+        ) : null}
+
         {filterBadgeName && selectedCatId !== 'all' ? (
           <View style={s.filterBanner}>
             <Text style={[s.filterHint, { color: colors.primaryText }]}>
@@ -331,6 +495,69 @@ export const TransactionsScreen = ({ navigation, route }: any) => {
               );
             })}
           </ScrollView>
+
+          <View style={[s.typeSortRow, { borderTopColor: colors.border }]}>
+            <View style={[s.typeSegment, { backgroundColor: colors.subtle }]}>
+              {(
+                [
+                  { id: 'all', label: 'Tất cả' },
+                  { id: 'expense', label: 'Chi' },
+                  { id: 'income', label: 'Thu' },
+                ] as const
+              ).map((opt) => {
+                const active = typeFilter === opt.id;
+                return (
+                  <TouchableOpacity
+                    key={opt.id}
+                    onPress={() => handleSelectType(opt.id)}
+                    style={[
+                      s.typePill,
+                      active && { backgroundColor: colors.card },
+                    ]}
+                    accessibilityRole="button"
+                    accessibilityState={{ selected: active }}
+                  >
+                    <Text
+                      style={[
+                        s.typePillText,
+                        { color: active ? colors.primaryText : colors.muted },
+                      ]}
+                    >
+                      {opt.label}
+                    </Text>
+                  </TouchableOpacity>
+                );
+              })}
+            </View>
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+              <TouchableOpacity
+                onPress={() => void handleExportCsv()}
+                style={[
+                  s.sortBtn,
+                  { backgroundColor: colors.subtle, borderColor: colors.border },
+                ]}
+                accessibilityRole="button"
+                accessibilityLabel="Xuất CSV giao dịch đang hiển thị"
+              >
+                <Icon name="download" size={12} color={colors.primaryText} />
+                <Text style={[s.sortBtnText, { color: colors.textSecondary }]}>CSV</Text>
+              </TouchableOpacity>
+              <TouchableOpacity
+                onPress={handleCycleSort}
+                style={[
+                  s.sortBtn,
+                  { backgroundColor: colors.subtle, borderColor: colors.border },
+                ]}
+                accessibilityRole="button"
+                accessibilityLabel={`Đổi sắp xếp, hiện tại ${activeSortLabel}`}
+              >
+                <Icon name="filter" size={12} color={colors.primaryText} />
+                <Text style={[s.sortBtnText, { color: colors.textSecondary }]}>
+                  {activeSortLabel}
+                </Text>
+              </TouchableOpacity>
+            </View>
+          </View>
         </View>
 
         {!loading && transactions.length > 0 ? (
@@ -363,7 +590,7 @@ export const TransactionsScreen = ({ navigation, route }: any) => {
               ]}
             >
               <View style={[s.summaryIcon, { backgroundColor: colors.incomeBg }]}>
-                <Icon name="arrow-down-left" size={14} color={colors.incomeText} />
+                <Icon name="arrow-down-right" size={14} color={colors.incomeText} />
               </View>
               <View style={{ flex: 1 }}>
                 <Text style={[s.summaryLabel, { color: colors.muted }]}>Tổng thu</Text>
@@ -671,4 +898,35 @@ const s = StyleSheet.create({
     marginTop: 4,
   },
   loadMoreText: { fontSize: 13, fontWeight: '700' },
+  typeSortRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 8,
+    marginTop: 10,
+    paddingTop: 10,
+    borderTopWidth: StyleSheet.hairlineWidth,
+  },
+  typeSegment: {
+    flexDirection: 'row',
+    borderRadius: 10,
+    padding: 3,
+    gap: 2,
+  },
+  typePill: {
+    paddingHorizontal: 11,
+    paddingVertical: 5,
+    borderRadius: 8,
+  },
+  typePillText: { fontSize: 12, fontWeight: '700' },
+  sortBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+    borderWidth: 1,
+    borderRadius: 10,
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+  },
+  sortBtnText: { fontSize: 11, fontWeight: '700' },
 });

@@ -13,6 +13,9 @@ export type SharedThemePackId =
   | 'campus-mint'
   | 'soft-blue';
 
+export const DEFAULT_THEME_MODE: SharedThemeMode = 'light';
+export const DEFAULT_THEME_PACK_ID: SharedThemePackId = 'soft-blue';
+
 export interface SharedThemePalette {
   canvas: string;
   sidebar: string;
@@ -316,3 +319,14 @@ export const SHARED_THEME_PACKS: readonly SharedThemeSummary[] = [
     },
   },
 ];
+
+/**
+ * Safely maps a stored/remote pack ID to a built-in shared pack ID.
+ * Returns null for 'auto', unknown IDs, or web-only custom AI pack IDs.
+ */
+export function resolveSharedThemePackId(value?: string | null): SharedThemePackId | null {
+  if (!value || value === 'auto') return null;
+  return SHARED_THEME_PACKS.some((pack) => pack.id === value)
+    ? (value as SharedThemePackId)
+    : null;
+}

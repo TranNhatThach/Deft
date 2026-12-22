@@ -11,6 +11,7 @@ import * as bcrypt from 'bcrypt';
 import * as crypto from 'crypto';
 import { PrismaService } from '../prisma/prisma.service';
 import { TurnstileService } from './turnstile.service';
+import { MailService } from './mail.service';
 import { RegisterDto } from './dto/register.dto';
 import { LoginDto } from './dto/login.dto';
 import { RefreshTokenDto } from './dto/refresh-token.dto';
@@ -53,6 +54,7 @@ export class AuthService {
     private jwtService: JwtService,
     private configService: ConfigService,
     private turnstileService: TurnstileService,
+    private mailService: MailService,
   ) {}
 
   private hashToken(token: string): string {
@@ -298,10 +300,16 @@ export class AuthService {
       });
     });
 
+    const emailSent = await this.mailService.sendPasswordResetEmail({
+      to: email,
+      resetToken: rawToken,
+      expiresInMinutes: Math.round(PASSWORD_RESET_TTL_MS / 60000),
+    });
+
     const isProd = this.configService.get<string>('NODE_ENV') === 'production';
     return {
       message: genericMessage,
-      ...(!isProd ? { dev_reset_token: rawToken } : {}),
+      ...(!isProd && !emailSent ? { dev_reset_token: rawToken } : {}),
     };
   }
 

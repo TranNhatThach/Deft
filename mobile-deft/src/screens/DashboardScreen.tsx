@@ -17,7 +17,8 @@ import { CategoryCard } from '../components/CategoryCard';
 import { CategoryDonut } from '../components/CategoryDonut';
 import { ProgressBar } from '../components/ProgressBar';
 import { Icon } from '../components/Icon';
-import { Badge } from '../components/Badge';
+import { Toast } from '../components/Toast';
+import { SmartQuickAddBar } from '../components/SmartQuickAddBar';
 import {
   RADII,
   SHADOWS,
@@ -29,27 +30,49 @@ import {
 } from '../constants/theme';
 import { useAuth } from '../context/AuthContext';
 import { useTheme } from '../context/ThemeContext';
+import { useToast } from '../hooks/useToast';
 import {
+  applyRecurring,
+  createPeriod,
   getDashboardSummary,
   getWeeklyAnalytics,
+  listCategories,
+  listRecurring,
   listSavingsGoals,
   listTransactionsPaginated,
+  upsertCategoryBudget,
 } from '../api/services';
-import { extractApiErrorMessage } from '../api/mappers';
+import { currentMonthPeriodDates, extractApiErrorMessage, todayIsoDate } from '../api/mappers';
 import type { DashboardSummary, TransactionListItem } from '../api/mappers';
-import type { BudgetPeriodWeeklyAnalyticsResponse, SavingsGoal } from '../../../shared/types';
+import type {
+  BudgetPeriodWeeklyAnalyticsResponse,
+  Category,
+  RecurringTransaction,
+  SavingsGoal,
+} from '../../../shared/types';
+
+const STUDENT_PRESETS = [
+  { id: 'saver', label: 'Tiết kiệm', amount: 3_000_000, desc: 'Tối giản ký túc xá / nấu ăn' },
+  { id: 'standard', label: 'Tiêu chuẩn', amount: 5_000_000, desc: 'Cân bằng sinh hoạt sinh viên' },
+  { id: 'comfort', label: 'Thoải mái', amount: 8_000_000, desc: 'Học tập + ngoại khóa linh hoạt' },
+] as const;
 
 export const DashboardScreen = ({ navigation }: any) => {
   const { user } = useAuth();
   const { colors, isDark } = useTheme();
+  const { toast, showToast } = useToast();
   const currency = user?.currency || 'VND';
 
   const [summary, setSummary] = useState<DashboardSummary | null>(null);
   const [weekly, setWeekly] = useState<BudgetPeriodWeeklyAnalyticsResponse | null>(null);
   const [goals, setGoals] = useState<SavingsGoal[]>([]);
+  const [categories, setCategories] = useState<Category[]>([]);
+  const [dueRecurring, setDueRecurring] = useState<RecurringTransaction[]>([]);
+  const [applyingDueId, setApplyingDueId] = useState<string | null>(null);
   const [recentTxns, setRecentTxns] = useState<TransactionListItem[]>([]);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
+  const [creatingPresetId, setCreatingPresetId] = useState<string | null>(null);
   const [error, setError] = useState('');
 
   const loadData = useCallback(async (isRefresh = false) => {
@@ -57,13 +80,20 @@ export const DashboardScreen = ({ navigation }: any) => {
     else setLoading(true);
     setError('');
     try {
-      const [sum, goalsData, txPage] = await Promise.all([
+      const [sum, goalsData, txPage, catsData, recData] = await Promise.all([
         getDashboardSummary(),
         listSavingsGoals().catch(() => [] as SavingsGoal[]),
         listTransactionsPaginated({ page: 1, limit: 5 }).catch(() => null),
+        listCategories().catch(() => [] as Category[]),
+        listRecurring().catch(() => [] as RecurringTransaction[]),
       ]);
+      const today = todayIsoDate();
       setSummary(sum);
       setGoals(goalsData);
+      setCategories(catsData);
+      setDueRecurring(
+        recData.filter((r) => r.is_active && r.next_due_date.split('T')[0] <= today),
+      );
       setRecentTxns(txPage?.items ?? []);
       if (sum.periodId) {
         const weeklyData = await getWeeklyAnalytics(sum.periodId).catch(() => null);
@@ -79,6 +109,54 @@ export const DashboardScreen = ({ navigation }: any) => {
     }
   }, []);
 
+  const handleApplyPreset = async (preset: (typeof STUDENT_PRESETS)[number]) => {
+    setCreatingPresetId(preset.id);
+    try {
+      const dates = currentMonthPeriodDates();
+      const createdPeriod = await createPeriod({
+        ...dates,
+        total_limit: preset.amount,
+      });
+
+      const expenseCats = categories.filter((c) => c.type === 'expense').slice(0, 6);
+      if (expenseCats.length > 0) {
+        const perCat = Math.floor(preset.amount / expenseCats.length / 1000) * 1000;
+        const finalPerCat = perCat > 0 ? perCat : Math.floor(preset.amount / expenseCats.length);
+        await Promise.all(
+          expenseCats.map((cat) =>
+            upsertCategoryBudget(createdPeriod.id, {
+              category_id: cat.id,
+              limit_amount: finalPerCat,
+            }).catch(() => null),
+          ),
+        );
+      }
+
+      showToast(
+        `Đã khởi tạo gói ${preset.label} (${formatCurrency(preset.amount, currency)}).`,
+        'success',
+      );
+      await loadData(false);
+    } catch (err) {
+      showToast(extractApiErrorMessage(err, 'Không tạo được kỳ ngân sách nhanh.'), 'error');
+    } finally {
+      setCreatingPresetId(null);
+    }
+  };
+
+  const handleApplyDueRecurring = async (item: RecurringTransaction) => {
+    setApplyingDueId(item.id);
+    try {
+      await applyRecurring(item.id);
+      showToast(`Đã ghi "${item.note || item.category?.name || 'giao dịch định kỳ'}".`, 'success');
+      await loadData(true);
+    } catch (err) {
+      showToast(extractApiErrorMessage(err, 'Không ghi được giao dịch định kỳ.'), 'error');
+    } finally {
+      setApplyingDueId(null);
+    }
+  };
+
   useFocusEffect(
     useCallback(() => {
       loadData(false);
@@ -92,6 +170,7 @@ export const DashboardScreen = ({ navigation }: any) => {
 
   return (
     <View style={[s.container, { backgroundColor: colors.background }]}>
+      <Toast message={toast.message} type={toast.type} visible={toast.visible} />
       <Header
         title="DEFT"
         showNotifications
@@ -110,6 +189,59 @@ export const DashboardScreen = ({ navigation }: any) => {
           />
         }
       >
+        {hasPeriod && categories.length > 0 ? (
+          <SmartQuickAddBar
+            categories={categories}
+            currency={currency}
+            onCreated={() => void loadData(true)}
+            onNotify={showToast}
+          />
+        ) : null}
+
+        {dueRecurring.length > 0 ? (
+          <TouchableOpacity
+            activeOpacity={0.88}
+            onPress={() => navigation.navigate('BudgetTab')}
+            style={[
+              s.dueBanner,
+              {
+                backgroundColor: colors.warningBg,
+                borderColor: colors.primaryBorder,
+              },
+            ]}
+            accessibilityRole="button"
+            accessibilityLabel="Xem các khoản định kỳ đến hạn"
+          >
+            <View style={[s.dueIcon, { backgroundColor: colors.card }]}>
+              <Icon name="calendar" size={16} color={colors.warning} />
+            </View>
+            <View style={{ flex: 1 }}>
+              <Text style={[s.dueTitle, { color: colors.text }]} numberOfLines={1}>
+                {dueRecurring.length === 1
+                  ? '1 khoản định kỳ đến hạn'
+                  : `${dueRecurring.length} khoản định kỳ đến hạn`}
+              </Text>
+              <Text style={[s.dueSub, TABULAR_NUMS, { color: colors.textSecondary }]} numberOfLines={1}>
+                {dueRecurring[0].note || dueRecurring[0].category?.name || 'Giao dịch định kỳ'} •{' '}
+                {formatCurrency(Number(dueRecurring[0].amount), currency)}
+              </Text>
+            </View>
+            <TouchableOpacity
+              style={[s.dueActionBtn, { backgroundColor: colors.primary }]}
+              disabled={applyingDueId === dueRecurring[0].id}
+              onPress={() => void handleApplyDueRecurring(dueRecurring[0])}
+              accessibilityRole="button"
+              accessibilityLabel="Ghi nhanh khoản định kỳ đến hạn"
+            >
+              {applyingDueId === dueRecurring[0].id ? (
+                <ActivityIndicator size="small" color="#FFFFFF" />
+              ) : (
+                <Text style={s.dueActionText}>Ghi ngay</Text>
+              )}
+            </TouchableOpacity>
+          </TouchableOpacity>
+        ) : null}
+
         {error ? (
           <View
             style={[
@@ -138,21 +270,88 @@ export const DashboardScreen = ({ navigation }: any) => {
             </Text>
           </View>
         ) : !hasPeriod ? (
-          <View style={[s.emptyCard, { backgroundColor: colors.card, borderColor: colors.border }]}>
-            <View style={[s.emptyIcon, { backgroundColor: colors.primarySoftBg }]}>
-              <Icon name="target" size={26} color={colors.primaryText} />
+          <View
+            style={[
+              s.wizardCard,
+              !isDark && SHADOWS.card,
+              { backgroundColor: colors.card, borderColor: colors.border },
+            ]}
+          >
+            <View style={s.wizardHeader}>
+              <View style={[s.emptyIcon, { backgroundColor: colors.primarySoftBg, marginBottom: 0 }]}>
+                <Icon name="zap" size={22} color={colors.primaryText} />
+              </View>
+              <View style={{ flex: 1 }}>
+                <Text style={[s.wizardBadge, { color: colors.primaryText }]}>
+                  THIẾT LẬP 30 GIÂY
+                </Text>
+                <Text style={[s.emptyTitle, { color: colors.text, marginBottom: 2 }]}>
+                  Chọn ngân sách tháng đầu tiên
+                </Text>
+              </View>
             </View>
-            <Text style={[s.emptyTitle, { color: colors.text }]}>Chưa có kỳ ngân sách</Text>
-            <Text style={[s.emptySub, { color: colors.muted }]}>
-              Tạo kỳ ngân sách cho tháng này để bắt đầu theo dõi chi tiêu và cảnh báo ngưỡng.
+            <Text style={[s.emptySub, { color: colors.muted, textAlign: 'left', marginBottom: 14 }]}>
+              DEFT sẽ tạo kỳ tháng này và tự chia đều hạn mức cho tối đa 6 danh mục chi tiêu của bạn.
             </Text>
+
+            <View style={s.presetList}>
+              {STUDENT_PRESETS.map((preset) => {
+                const busy = creatingPresetId === preset.id;
+                return (
+                  <TouchableOpacity
+                    key={preset.id}
+                    activeOpacity={0.85}
+                    disabled={creatingPresetId !== null}
+                    onPress={() => void handleApplyPreset(preset)}
+                    style={[
+                      s.presetCard,
+                      {
+                        backgroundColor: colors.subtle,
+                        borderColor:
+                          preset.id === 'standard' ? colors.primaryBorder : colors.border,
+                      },
+                    ]}
+                    accessibilityRole="button"
+                    accessibilityLabel={`Chọn gói ${preset.label} ${formatCurrency(preset.amount, currency)}`}
+                  >
+                    <View style={{ flex: 1 }}>
+                      <View style={s.presetTitleRow}>
+                        <Text style={[s.presetTitle, { color: colors.text }]}>{preset.label}</Text>
+                        {preset.id === 'standard' ? (
+                          <View style={[s.recBadge, { backgroundColor: colors.primarySoftBg }]}>
+                            <Text style={[s.recBadgeText, { color: colors.primaryText }]}>
+                              Phổ biến
+                            </Text>
+                          </View>
+                        ) : null}
+                      </View>
+                      <Text style={[s.presetDesc, { color: colors.muted }]}>{preset.desc}</Text>
+                    </View>
+                    {busy ? (
+                      <ActivityIndicator size="small" color={colors.primary} />
+                    ) : (
+                      <Text style={[s.presetAmt, TABULAR_NUMS, { color: colors.primaryText }]}>
+                        {formatCurrency(preset.amount, currency)}
+                      </Text>
+                    )}
+                  </TouchableOpacity>
+                );
+              })}
+            </View>
+
             <TouchableOpacity
-              style={[s.emptyBtn, { backgroundColor: colors.primary }]}
+              style={[
+                s.customPeriodBtn,
+                { borderColor: colors.border, backgroundColor: colors.card },
+              ]}
               onPress={() => navigation.navigate('BudgetTab')}
               accessibilityRole="button"
-              accessibilityLabel="Đi tới tạo kỳ ngân sách"
+              accessibilityLabel="Tự tùy chỉnh kỳ ngân sách"
             >
-              <Text style={s.emptyBtnText}>Tạo kỳ ngân sách</Text>
+              <Text style={[s.customPeriodText, { color: colors.textSecondary }]}>
+                Hoặc tự nhập hạn mức riêng
+              </Text>
+              <Icon name="chevron-right" size={15} color={colors.muted} />
             </TouchableOpacity>
           </View>
         ) : (
@@ -168,14 +367,23 @@ export const DashboardScreen = ({ navigation }: any) => {
                 <Text style={s.heroLabel}>
                   {summary.totalRemaining < 0 ? 'Đã vượt hạn mức' : 'Ngân sách còn lại'}
                 </Text>
-                {summary.forecastDaysLeft !== null ? (
-                  <View style={s.heroForecastPill}>
-                    <Icon name="calendar" size={11} color="#E0F2FE" />
-                    <Text style={[s.heroForecastText, TABULAR_NUMS]}>
-                      Dự kiến {summary.forecastDaysLeft} ngày
-                    </Text>
-                  </View>
-                ) : null}
+                <View style={s.heroBadgeRow}>
+                  {summary.daysLeft > 0 ? (
+                    <View style={s.heroForecastPill}>
+                      <Icon name="calendar" size={11} color="#E0F2FE" />
+                      <Text style={[s.heroForecastText, TABULAR_NUMS]}>
+                        Còn {summary.daysLeft} ngày
+                      </Text>
+                    </View>
+                  ) : summary.forecastDaysLeft !== null ? (
+                    <View style={s.heroForecastPill}>
+                      <Icon name="calendar" size={11} color="#E0F2FE" />
+                      <Text style={[s.heroForecastText, TABULAR_NUMS]}>
+                        Dự kiến {summary.forecastDaysLeft} ngày
+                      </Text>
+                    </View>
+                  ) : null}
+                </View>
               </View>
 
               <View style={s.summaryAmountRow}>
@@ -189,6 +397,17 @@ export const DashboardScreen = ({ navigation }: any) => {
                     {Math.round(summary.spentPercent)}%
                   </Text>
                 </View>
+              </View>
+
+              <View style={s.safeDailyBanner}>
+                <Icon name="shield-check" size={14} color="#6EE7B7" />
+                <Text style={[s.safeDailyText, TABULAR_NUMS]}>
+                  {summary.totalRemaining > 0 && summary.safeToSpendPerDay > 0
+                    ? `Được tiêu ~${formatCurrency(summary.safeToSpendPerDay, currency)}/ngày`
+                    : summary.totalRemaining <= 0
+                      ? 'Nên tạm dừng chi tiêu không thiết yếu'
+                      : 'Chưa có đủ dữ liệu để tính mức chi/ngày'}
+                </Text>
               </View>
 
               <View style={{ marginBottom: 6 }}>
@@ -792,4 +1011,78 @@ const s = StyleSheet.create({
     borderRadius: RADII.button,
   },
   emptyBtnText: { color: '#FFFFFF', fontWeight: '700', fontSize: 14 },
+  heroBadgeRow: { flexDirection: 'row', alignItems: 'center', gap: 6 },
+  safeDailyBanner: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    backgroundColor: 'rgba(16, 185, 129, 0.16)',
+    borderRadius: 10,
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+    marginBottom: 12,
+  },
+  safeDailyText: { color: '#D1FAE5', fontSize: 12, fontWeight: '700' },
+  wizardCard: {
+    borderRadius: RADII.card,
+    borderWidth: 1,
+    padding: 18,
+    marginBottom: 16,
+  },
+  wizardHeader: { flexDirection: 'row', alignItems: 'center', gap: 12, marginBottom: 10 },
+  wizardBadge: { fontSize: 10, fontWeight: '800', letterSpacing: 0.6, marginBottom: 2 },
+  presetList: { gap: 10, marginBottom: 12 },
+  presetCard: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    borderWidth: 1,
+    borderRadius: 14,
+    paddingHorizontal: 14,
+    paddingVertical: 12,
+  },
+  presetTitleRow: { flexDirection: 'row', alignItems: 'center', gap: 6, marginBottom: 2 },
+  presetTitle: { fontSize: 14, fontWeight: '800' },
+  recBadge: { paddingHorizontal: 7, paddingVertical: 2, borderRadius: RADII.pill },
+  recBadgeText: { fontSize: 10, fontWeight: '700' },
+  presetDesc: { fontSize: 11 },
+  presetAmt: { fontSize: 13, fontWeight: '800' },
+  customPeriodBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 4,
+    borderWidth: 1,
+    borderRadius: RADII.button,
+    paddingVertical: 10,
+  },
+  customPeriodText: { fontSize: 12, fontWeight: '600' },
+  dueBanner: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    borderWidth: 1,
+    borderRadius: 14,
+    paddingHorizontal: 12,
+    paddingVertical: 10,
+    marginBottom: 12,
+  },
+  dueIcon: {
+    width: 34,
+    height: 34,
+    borderRadius: 10,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  dueTitle: { fontSize: 13, fontWeight: '700', marginBottom: 1 },
+  dueSub: { fontSize: 11 },
+  dueActionBtn: {
+    paddingHorizontal: 12,
+    paddingVertical: 7,
+    borderRadius: 10,
+    minWidth: 74,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  dueActionText: { color: '#FFFFFF', fontSize: 12, fontWeight: '700' },
 });

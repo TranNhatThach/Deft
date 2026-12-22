@@ -1,10 +1,26 @@
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
 import { describe, it } from 'node:test';
 import {
   BACKEND_DEFAULT_CATEGORY_ICONS,
   CATEGORY_ICON_OPTIONS,
   resolveCanonicalIconKey,
 } from '../components/iconRegistry';
+
+function collectTsxFiles(dir: string): string[] {
+  if (!fs.existsSync(dir)) return [];
+  const results: string[] = [];
+  for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+    const full = path.join(dir, entry.name);
+    if (entry.isDirectory()) {
+      results.push(...collectTsxFiles(full));
+    } else if (entry.name.endsWith('.tsx')) {
+      results.push(full);
+    }
+  }
+  return results;
+}
 
 describe('iconRegistry backend & UI icon coverage', () => {
   it('maps every backend default category key to a registered icon', () => {
@@ -37,6 +53,7 @@ describe('iconRegistry backend & UI icon coverage', () => {
       'zap',
       'circle',
       'piggy-bank',
+      'pie-chart',
       'bar-chart-3',
       'calendar',
       'check-circle-2',
@@ -64,6 +81,30 @@ describe('iconRegistry backend & UI icon coverage', () => {
         `Required icon key "${key}" is missing from iconRegistry`,
       );
     }
+  });
+
+  it('ensures every static <Icon name="..." /> literal in mobile-deft is registered', () => {
+    const mobileRoot = process.cwd();
+    const files = [
+      path.join(mobileRoot, 'App.tsx'),
+      ...collectTsxFiles(path.join(mobileRoot, 'src')),
+    ].filter((f) => fs.existsSync(f));
+
+    assert.ok(files.length > 0, 'Expected mobile-deft TSX source files to scan');
+    const iconNameRe = /<Icon\b[^>]*\bname="([^"]+)"/g;
+    const missing: string[] = [];
+
+    for (const file of files) {
+      const content = fs.readFileSync(file, 'utf8');
+      for (const match of content.matchAll(iconNameRe)) {
+        const key = match[1];
+        if (resolveCanonicalIconKey(key) === null) {
+          missing.push(`${path.relative(mobileRoot, file)}: "${key}"`);
+        }
+      }
+    }
+
+    assert.deepEqual(missing, [], `Unregistered static Icon names found: ${missing.join(', ')}`);
   });
 
   it('returns null for unknown keys and ensures picker options are valid', () => {

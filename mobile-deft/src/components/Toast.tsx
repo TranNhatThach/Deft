@@ -1,8 +1,8 @@
 /**
- * Toast — Safe-area-aware top notification banner for success/error/info messages.
+ * Toast — Safe-area-aware top notification banner with optional Undo/action button.
  */
 import React from 'react';
-import { View, Text, StyleSheet } from 'react-native';
+import { View, Text, StyleSheet, TouchableOpacity } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Icon } from './Icon';
 import { RADII } from '../constants/theme';
@@ -13,6 +13,9 @@ interface ToastProps {
   message: string;
   type?: ToastType;
   visible: boolean;
+  actionLabel?: string;
+  onAction?: () => void | Promise<void>;
+  onDismiss?: () => void;
 }
 
 const ICON_MAP: Record<ToastType, string> = {
@@ -21,7 +24,14 @@ const ICON_MAP: Record<ToastType, string> = {
   success: 'check-circle-2',
 };
 
-export const Toast: React.FC<ToastProps> = ({ message, type = 'success', visible }) => {
+export const Toast: React.FC<ToastProps> = ({
+  message,
+  type = 'success',
+  visible,
+  actionLabel,
+  onAction,
+  onDismiss,
+}) => {
   const insets = useSafeAreaInsets();
   const { colors } = useTheme();
 
@@ -47,6 +57,19 @@ export const Toast: React.FC<ToastProps> = ({ message, type = 'success', visible
     >
       <Icon name={ICON_MAP[type]} size={18} color="#FFFFFF" />
       <Text style={s.text}>{message}</Text>
+      {actionLabel && onAction ? (
+        <TouchableOpacity
+          style={s.actionBtn}
+          onPress={() => {
+            onDismiss?.();
+            void onAction();
+          }}
+          accessibilityRole="button"
+          accessibilityLabel={actionLabel}
+        >
+          <Text style={s.actionText}>{actionLabel}</Text>
+        </TouchableOpacity>
+      ) : null}
     </View>
   );
 };
@@ -75,5 +98,16 @@ const s = StyleSheet.create({
     fontWeight: '600',
     flex: 1,
     lineHeight: 18,
+  },
+  actionBtn: {
+    backgroundColor: 'rgba(255,255,255,0.22)',
+    paddingHorizontal: 10,
+    paddingVertical: 5,
+    borderRadius: 8,
+  },
+  actionText: {
+    color: '#FFFFFF',
+    fontSize: 12,
+    fontWeight: '800',
   },
 });

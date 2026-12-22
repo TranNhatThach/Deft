@@ -7,6 +7,7 @@ import React, {
   useRef,
   useState,
 } from 'react';
+import { DEFAULT_THEME_MODE, DEFAULT_THEME_PACK_ID } from '@shared/themes';
 import {
   BUILTIN_THEME_PACKS,
   applyThemeToDocument,
@@ -75,9 +76,9 @@ function loadValidatedCustomPacks(): ThemePack[] {
 }
 
 export const ThemeProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
-  const [theme, setThemeState] = useState<ThemeMode>(() => getStoredTheme() ?? 'light');
+  const [theme, setThemeState] = useState<ThemeMode>(() => getStoredTheme() ?? DEFAULT_THEME_MODE);
   const [packSelection, setPackSelectionState] = useState<string>(
-    () => getStoredThemePackSelection() ?? 'auto',
+    () => getStoredThemePackSelection() ?? DEFAULT_THEME_PACK_ID,
   );
   const [backdropIntensity, setBackdropIntensityState] = useState<BackdropIntensity>(
     () => getStoredBackdropIntensity() ?? 'subtle',

@@ -5,11 +5,12 @@ import { AuthService } from './auth.service';
 import { AuthController } from './auth.controller';
 import { JwtStrategy } from './jwt.strategy';
 import { TurnstileService } from './turnstile.service';
+import { MailService } from './mail.service';
 
 @Module({
   imports: [PassportModule, JwtModule.register({})],
   controllers: [AuthController],
-  providers: [AuthService, JwtStrategy, TurnstileService],
+  providers: [AuthService, JwtStrategy, TurnstileService, MailService],
   exports: [AuthService],
 })
 export class AuthModule {}

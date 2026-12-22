@@ -4,6 +4,7 @@ import {
   SavingsGoal,
   TopUpSavingsGoalDto,
   UpdateSavingsGoalDto,
+  WithdrawSavingsGoalDto,
 } from '../../../../shared/types';
 import { apiClient } from '../apiClient';
 
@@ -34,5 +35,13 @@ export async function topUpSavingsGoal(
   dto: TopUpSavingsGoalDto,
 ): Promise<SavingsGoal> {
   const res = await apiClient.post<SavingsGoal>(API_PATHS.SAVINGS_GOALS.TOP_UP(id), dto);
+  return res.data;
+}
+
+export async function withdrawSavingsGoal(
+  id: string,
+  dto: WithdrawSavingsGoalDto,
+): Promise<SavingsGoal> {
+  const res = await apiClient.post<SavingsGoal>(API_PATHS.SAVINGS_GOALS.WITHDRAW(id), dto);
   return res.data;
 }

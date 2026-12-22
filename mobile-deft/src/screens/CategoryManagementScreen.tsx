@@ -11,13 +11,13 @@ import {
   ActivityIndicator,
   Modal,
   TextInput,
-  Alert,
   RefreshControl,
   KeyboardAvoidingView,
   Platform,
 } from 'react-native';
 import { useFocusEffect } from '@react-navigation/native';
 import { Header } from '../components/Header';
+import { ConfirmDialog } from '../components/ConfirmDialog';
 import { SegmentedControl } from '../components/SegmentedControl';
 import { Icon } from '../components/Icon';
 import { CATEGORY_ICON_OPTIONS, CanonicalIconKey } from '../components/iconRegistry';
@@ -113,26 +113,29 @@ export const CategoryManagementScreen = ({ navigation }: any) => {
     }
   };
 
+  const [deleteTarget, setDeleteTarget] = useState<Category | null>(null);
+  const [deleting, setDeleting] = useState(false);
+
   const handleDelete = (cat: Category) => {
-    Alert.alert('Xoá danh mục', `Bạn có chắc muốn xoá "${cat.name}"?`, [
-      { text: 'Huỷ', style: 'cancel' },
-      {
-        text: 'Xoá',
-        style: 'destructive',
-        onPress: async () => {
-          try {
-            await deleteCategory(cat.id);
-            showToast('Đã xoá danh mục.', 'success');
-            await loadData(false);
-          } catch (err) {
-            showToast(
-              extractApiErrorMessage(err, 'Không thể xoá danh mục đang được sử dụng.'),
-              'error',
-            );
-          }
-        },
-      },
-    ]);
+    setDeleteTarget(cat);
+  };
+
+  const confirmDelete = async () => {
+    if (!deleteTarget) return;
+    setDeleting(true);
+    try {
+      await deleteCategory(deleteTarget.id);
+      setDeleteTarget(null);
+      showToast('Đã xoá danh mục.', 'success');
+      await loadData(false);
+    } catch (err) {
+      showToast(
+        extractApiErrorMessage(err, 'Không thể xoá danh mục đang được sử dụng.'),
+        'error',
+      );
+    } finally {
+      setDeleting(false);
+    }
   };
 
   return (
@@ -356,6 +359,17 @@ export const CategoryManagementScreen = ({ navigation }: any) => {
           </View>
         </KeyboardAvoidingView>
       </Modal>
+
+      <ConfirmDialog
+        visible={!!deleteTarget}
+        title="Xoá danh mục"
+        message={`Bạn có chắc muốn xoá "${deleteTarget?.name ?? ''}"?`}
+        confirmLabel="Xoá"
+        destructive
+        loading={deleting}
+        onCancel={() => setDeleteTarget(null)}
+        onConfirm={confirmDelete}
+      />
     </View>
   );
 };
