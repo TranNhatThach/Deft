@@ -155,11 +155,11 @@ export interface PasswordRuleResult {
 export function evaluatePasswordRules(password: string): PasswordRuleResult[] {
   return [
     { id: 'length', label: '8–128 ký tự', passed: password.length >= 8 && password.length <= 128 },
-    { id: 'upper', label: 'Có ít nhất 1 chữ in hoa (A–Z)', passed: /[A-Z]/.test(password) },
-    { id: 'digit', label: 'Có ít nhất 1 chữ số (0–9)', passed: /\d/.test(password) },
+    { id: 'upper', label: '1 chữ in hoa (A–Z)', passed: /[A-Z]/.test(password) },
+    { id: 'digit', label: '1 chữ số (0–9)', passed: /\d/.test(password) },
     {
       id: 'special',
-      label: 'Có ít nhất 1 ký tự đặc biệt (!@#$...)',
+      label: '1 ký tự đặc biệt (!@#$...)',
       passed: /[^A-Za-z0-9]/.test(password),
     },
   ];

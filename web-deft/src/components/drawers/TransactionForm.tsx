@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { MAX_FINANCIAL_AMOUNT, MIN_FINANCIAL_AMOUNT, type Transaction } from '@shared/types';
 import { transactionsApi } from '@/api/services';
 import { useAuth } from '@/contexts/AuthContext';
@@ -40,12 +40,42 @@ export const TransactionForm: React.FC<TransactionFormProps> = ({
     transaction?.transaction_date ? transaction.transaction_date.slice(0, 10) : toDateInputValue(),
   );
   const [note, setNote] = useState<string>(transaction?.note ?? '');
+  const needsLazyReceipt = Boolean(
+    transaction?.has_receipt && transaction.receipt_image === undefined,
+  );
   const [receiptImage, setReceiptImage] = useState<string | null>(
     transaction?.receipt_image ?? null,
   );
+  const [receiptDirty, setReceiptDirty] = useState<boolean>(!needsLazyReceipt);
+  const [loadingReceipt, setLoadingReceipt] = useState<boolean>(needsLazyReceipt);
+  const [receiptLoadFailed, setReceiptLoadFailed] = useState<boolean>(false);
   const [compressingReceipt, setCompressingReceipt] = useState<boolean>(false);
   const [error, setError] = useState<string>('');
   const [submitting, setSubmitting] = useState<boolean>(false);
+
+  useEffect(() => {
+    if (!transaction || !needsLazyReceipt) return;
+    let active = true;
+    setLoadingReceipt(true);
+    setReceiptLoadFailed(false);
+    transactionsApi
+      .getById(transaction.id)
+      .then((full) => {
+        if (!active) return;
+        setReceiptImage(full.receipt_image ?? null);
+        setReceiptDirty(true);
+      })
+      .catch(() => {
+        if (!active) return;
+        setReceiptLoadFailed(true);
+      })
+      .finally(() => {
+        if (active) setLoadingReceipt(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, [transaction, needsLazyReceipt]);
 
   const filteredCategories = useMemo(
     () => categories.filter((c) => c.type === type),
@@ -113,7 +143,8 @@ export const TransactionForm: React.FC<TransactionFormProps> = ({
         amount: parsedAmount,
         type,
         note: note.trim() || null,
-        receipt_image: receiptImage,
+        // Avoid overwriting an existing receipt if lazy preview is still loading or failed
+        ...(receiptDirty ? { receipt_image: receiptImage } : {}),
         transaction_date: transactionDate,
       };
       if (isEditing && transaction) {
@@ -344,14 +375,22 @@ export const TransactionForm: React.FC<TransactionFormProps> = ({
             {receiptImage && (
               <button
                 type="button"
-                onClick={() => setReceiptImage(null)}
+                onClick={() => {
+                  setReceiptImage(null);
+                  setReceiptDirty(true);
+                }}
                 className="text-[11px] font-semibold text-exceeded hover:underline"
               >
                 Gỡ ảnh
               </button>
             )}
           </div>
-          {receiptImage ? (
+          {loadingReceipt ? (
+            <div className="flex items-center justify-center gap-2 rounded-xl border border-hairline bg-subtle/40 px-3 py-5 text-xs text-ink-muted">
+              <Icon name="loader-2" size={15} className="animate-spin" forceLucide />
+              <span>Đang tải ảnh hóa đơn...</span>
+            </div>
+          ) : receiptImage ? (
             <div className="relative overflow-hidden rounded-xl border border-hairline bg-subtle/40 p-2">
               <img
                 src={receiptImage}
@@ -360,31 +399,39 @@ export const TransactionForm: React.FC<TransactionFormProps> = ({
               />
             </div>
           ) : (
-            <label className="flex cursor-pointer items-center justify-center gap-2 rounded-xl border border-dashed border-hairline bg-subtle/40 px-3 py-3 text-xs font-medium text-ink-secondary transition-colors hover:border-brand-border hover:bg-brand-soft/40 hover:text-brand-text">
-              <Icon name={compressingReceipt ? 'loader-2' : 'image'} size={15} className={compressingReceipt ? 'animate-spin' : ''} forceLucide />
-              <span>{compressingReceipt ? 'Đang nén ảnh...' : 'Đính kèm ảnh JPG/PNG/WebP (tự nén nhẹ)'}</span>
-              <input
-                type="file"
-                accept="image/jpeg,image/png,image/webp"
-                className="sr-only"
-                disabled={compressingReceipt}
-                onChange={async (e) => {
-                  const file = e.target.files?.[0];
-                  e.target.value = '';
-                  if (!file) return;
-                  setCompressingReceipt(true);
-                  setError('');
-                  try {
-                    const compressed = await compressReceiptImage(file);
-                    setReceiptImage(compressed);
-                  } catch (err) {
-                    setError(err instanceof Error ? err.message : 'Không thể xử lý ảnh hóa đơn.');
-                  } finally {
-                    setCompressingReceipt(false);
-                  }
-                }}
-              />
-            </label>
+            <>
+              {receiptLoadFailed && (
+                <p className="text-[11px] text-warning">
+                  Không tải được ảnh hóa đơn cũ (ảnh vẫn được giữ nguyên nếu bạn không thay ảnh mới).
+                </p>
+              )}
+              <label className="flex cursor-pointer items-center justify-center gap-2 rounded-xl border border-dashed border-hairline bg-subtle/40 px-3 py-3 text-xs font-medium text-ink-secondary transition-colors hover:border-brand-border hover:bg-brand-soft/40 hover:text-brand-text">
+                <Icon name={compressingReceipt ? 'loader-2' : 'image'} size={15} className={compressingReceipt ? 'animate-spin' : ''} forceLucide />
+                <span>{compressingReceipt ? 'Đang nén ảnh...' : 'Đính kèm ảnh JPG/PNG/WebP (tự nén nhẹ)'}</span>
+                <input
+                  type="file"
+                  accept="image/jpeg,image/png,image/webp"
+                  className="sr-only"
+                  disabled={compressingReceipt}
+                  onChange={async (e) => {
+                    const file = e.target.files?.[0];
+                    e.target.value = '';
+                    if (!file) return;
+                    setCompressingReceipt(true);
+                    setError('');
+                    try {
+                      const compressed = await compressReceiptImage(file);
+                      setReceiptImage(compressed);
+                      setReceiptDirty(true);
+                    } catch (err) {
+                      setError(err instanceof Error ? err.message : 'Không thể xử lý ảnh hóa đơn.');
+                    } finally {
+                      setCompressingReceipt(false);
+                    }
+                  }}
+                />
+              </label>
+            </>
           )}
         </div>
 

@@ -5,11 +5,13 @@ import { Icon } from './Icon';
 interface CookieNoticeProps {
   onOpenPrivacy: () => void;
   aboveBottomNav?: boolean;
+  inline?: boolean;
 }
 
 export const CookieNotice: React.FC<CookieNoticeProps> = ({
   onOpenPrivacy,
   aboveBottomNav = true,
+  inline = false,
 }) => {
   const [dismissed, setDismissed] = useState<boolean>(() => getCookieNoticeAck());
 
@@ -24,20 +26,24 @@ export const CookieNotice: React.FC<CookieNoticeProps> = ({
     <div
       role="region"
       aria-label="Thông báo bộ nhớ phiên"
-      className={`card-elevated fixed left-3 right-3 z-40 flex items-center justify-between gap-2.5 rounded-2xl border border-hairline bg-surface/95 px-3.5 py-2.5 shadow-lg backdrop-blur-md sm:left-auto sm:right-4 sm:max-w-[360px] ${
-        aboveBottomNav
-          ? 'bottom-[calc(4.75rem+env(safe-area-inset-bottom))] lg:right-20 lg:bottom-4'
-          : 'bottom-3 sm:bottom-4'
-      }`}
+      className={
+        inline
+          ? 'flex w-full items-center justify-between gap-3 border-t border-hairline pt-3.5'
+          : `card-elevated fixed left-3 right-3 z-40 flex items-center justify-between gap-2.5 rounded-2xl border border-hairline bg-surface/95 px-3.5 py-2.5 shadow-lg backdrop-blur-md sm:left-auto sm:right-4 sm:max-w-[360px] ${
+              aboveBottomNav
+                ? 'bottom-[calc(4.75rem+env(safe-area-inset-bottom))] lg:right-20 lg:bottom-4'
+                : 'bottom-3 sm:bottom-4'
+            }`
+      }
     >
-      <div className="flex min-w-0 items-start gap-2 text-[11px] text-ink-secondary">
-        <Icon name="shield" size={14} className="mt-0.5 shrink-0 text-brand-text" />
+      <div className="flex min-w-0 items-start gap-2 text-[11px] text-ink-muted">
+        <Icon name="shield" size={13} className="mt-0.5 shrink-0 text-ink-muted" forceLucide />
         <p className="leading-snug">
-          Chỉ dùng bộ nhớ phiên thiết yếu — <strong className="font-semibold text-ink">không theo dõi.</strong>{' '}
+          Chỉ dùng bộ nhớ phiên thiết yếu — <span className="font-medium text-ink-secondary">không theo dõi.</span>{' '}
           <button
             type="button"
             onClick={onOpenPrivacy}
-            className="font-semibold text-brand-text underline underline-offset-2 hover:opacity-80"
+            className="font-medium text-brand-text underline underline-offset-2 hover:opacity-80"
           >
             Xem chính sách bảo mật
           </button>
@@ -46,7 +52,11 @@ export const CookieNotice: React.FC<CookieNoticeProps> = ({
       <button
         type="button"
         onClick={handleAck}
-        className="inline-flex h-7 shrink-0 items-center rounded-lg bg-brand px-2.5 text-[11px] font-semibold text-white transition-colors hover:bg-brand-hover"
+        className={
+          inline
+            ? 'inline-flex h-7 shrink-0 items-center rounded-lg border border-hairline bg-surface px-2.5 text-[11px] font-medium text-ink-secondary transition-colors hover:bg-subtle hover:text-ink'
+            : 'inline-flex h-7 shrink-0 items-center rounded-lg bg-brand px-2.5 text-[11px] font-semibold text-white transition-colors hover:bg-brand-hover'
+        }
       >
         Đã hiểu
       </button>

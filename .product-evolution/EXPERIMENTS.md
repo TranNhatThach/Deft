@@ -67,3 +67,23 @@
   - Technical: `PASS` (`lint`, `test`, `build` exit `0` across all 3 apps)
   - Product Value: `PASS` (directly reduces live-beta compromise, double-charge, and OOM DoS risk)
 - **Follow-up / Rollback Notes:** Live Railway env check (`TRUST_PROXY=true`, `NODE_ENV=production`, `RESEND_API_KEY`, `TURNSTILE_SECRET_KEY`) remains an operator action (`EVO-005`).
+
+### [EXP-004] Lazy-Load Receipt Blobs (`EVO-009`) & Zero-PII Beta Metrics SQL
+- **Date:** `2026-12-23`
+- **Autonomy Level:** `L2`
+- **Outcome:** `Succeeded`
+- **Hypothesis:** Omitting base64 `receipt_image` blobs from `GET /transactions` list responses (replacing with lightweight `has_receipt` boolean and lazy `GET /transactions/:id` on edit/undo) prevents multi-MB list payloads in live beta without breaking UX; adding a read-only aggregate SQL script answers founder beta-analytics questions without cookies or PII tracking.
+- **What Changed:**
+  - `shared/types.ts` (added `has_receipt?: boolean` on `Transaction`)
+  - `backend-deft/src/transactions/transactions.service.ts` + `transactions.service.spec.ts` (explicit `select` omitting `receipt_image` on `findAll`, lightweight receipt-ID query, new unit test)
+  - `web-deft/src/api/services.ts` (`getById`), `TransactionItem.tsx` (`has_receipt`), `TransactionForm.tsx` (lazy fetch + `receiptDirty` guard preventing silent overwrite), `TransactionsPage.tsx` (prefetch receipt before delete so Undo restores full image)
+  - `backend-deft/prisma/beta-metrics.sql` (zero-PII aggregate beta KPI queries)
+- **Before vs. After Evidence:**
+  - **Before:** `GET /transactions?limit=20` could transfer up to `7 MB` of base64 receipt blobs per request `[FACT]`.
+  - **After:** List rows omit `receipt_image` completely while preserving receipt badge, edit preview, and delete-Undo; **162/162 tests PASS** (`90` backend, `45` web, `27` mobile) `[FACT]`.
+- **Verification Summary:**
+  - Visual: `UNVERIFIED` (AuthPage redesign visually verified live prior to EVO-009; Transactions receipt edit drawer not exercised with live DB image yet)
+  - Functional: `PASS` (unit tests + TypeScript contract check pass)
+  - Technical: `PASS` (`lint`, `test`, `build` exit `0` across all 3 apps)
+  - Product Value: `PASS` (protects live-beta speed/memory + unlocks aggregate beta insights)
+- **Follow-up / Rollback Notes:** Deploy Web first, then Backend, for zero-downtime compatibility.

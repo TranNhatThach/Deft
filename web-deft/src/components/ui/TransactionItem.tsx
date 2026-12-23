@@ -62,7 +62,7 @@ export const TransactionItem: React.FC<TransactionItemProps> = ({
         <div className="min-w-0 flex-1">
           <div className="flex items-center gap-1.5">
             <p className="truncate text-sm font-medium text-ink">{title}</p>
-            {transaction.receipt_image && (
+            {(transaction.has_receipt || transaction.receipt_image) && (
               <span
                 title="Có ảnh hóa đơn đính kèm"
                 aria-label="Có ảnh hóa đơn đính kèm"

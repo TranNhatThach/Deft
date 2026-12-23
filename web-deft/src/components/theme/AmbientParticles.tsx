@@ -40,14 +40,15 @@ export const AmbientParticles: React.FC = () => {
           return (
             <span
               key={idx}
-              className="deft-ambient-particle absolute top-0 rounded-full"
+              className="deft-ambient-particle absolute -top-4 rounded-full"
               style={{
                 left: `${p.left}%`,
                 width: p.size * 0.75,
                 height: p.size * 0.75,
+                opacity: 0,
                 backgroundColor: theme === 'dark' ? 'rgba(219, 234, 254, 0.7)' : 'rgba(255, 255, 255, 0.92)',
                 boxShadow: theme === 'dark' ? '0 0 6px rgba(147, 197, 253, 0.5)' : '0 0 5px rgba(147, 197, 253, 0.75)',
-                animation: `deftSnowFall ${p.dur}s linear ${p.delay}s infinite`,
+                animation: `deftSnowFall ${p.dur}s linear ${p.delay}s infinite both`,
               }}
             />
           );
@@ -65,15 +66,15 @@ export const AmbientParticles: React.FC = () => {
           return (
             <span
               key={idx}
-              className="deft-ambient-particle absolute top-0"
+              className="deft-ambient-particle absolute -top-4"
               style={{
                 left: `${p.left}%`,
                 width: p.size,
                 height: p.size * 0.65,
                 backgroundColor: fill,
                 borderRadius: '60% 10% 60% 10%',
-                opacity: 0.75,
-                animation: `deftPetalDrift ${p.dur + 2}s ease-in-out ${p.delay}s infinite`,
+                opacity: 0,
+                animation: `deftPetalDrift ${p.dur + 2}s ease-in-out ${p.delay}s infinite both`,
               }}
             />
           );

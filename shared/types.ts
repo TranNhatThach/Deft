@@ -112,6 +112,7 @@ export interface Transaction {
   type: TransactionType;
   note?: string | null;
   receipt_image?: string | null;
+  has_receipt?: boolean;
   transaction_date: string; // ISO String or YYYY-MM-DD
   created_at: string;
   updated_at: string;

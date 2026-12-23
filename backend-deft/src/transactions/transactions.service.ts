@@ -31,11 +31,14 @@ export class TransactionsService {
     };
   }
 
-  private serializeTransaction(t: any, currency: string) {
+  private serializeTransaction(t: any, currency: string, hasReceiptOverride?: boolean) {
     const numAmount = Number(t.amount);
+    const hasReceipt =
+      hasReceiptOverride !== undefined ? hasReceiptOverride : Boolean(t.receipt_image);
     return {
       ...t,
       amount: numAmount,
+      has_receipt: hasReceipt,
       formatted_amount: formatSignedCurrency(numAmount, t.type, currency),
       currency,
       transaction_date: t.transaction_date.toISOString(),
@@ -110,7 +113,20 @@ export class TransactionsService {
     const [transactions, total, prefs] = await Promise.all([
       this.prisma.transaction.findMany({
         where,
-        include: { category: true },
+        // Omit large base64 receipt_image blobs on list queries (fetched lazily via GET /transactions/:id)
+        select: {
+          id: true,
+          user_id: true,
+          category_id: true,
+          budget_period_id: true,
+          amount: true,
+          type: true,
+          note: true,
+          transaction_date: true,
+          created_at: true,
+          updated_at: true,
+          category: true,
+        },
         orderBy,
         skip,
         take: limit,
@@ -119,8 +135,23 @@ export class TransactionsService {
       this.getUserPreferences(userId),
     ]);
 
+    let receiptIds = new Set<string>();
+    if (transactions.length > 0) {
+      const withReceipts = await this.prisma.transaction.findMany({
+        where: {
+          user_id: userId,
+          id: { in: transactions.map((t) => t.id) },
+          receipt_image: { not: null },
+        },
+        select: { id: true },
+      });
+      receiptIds = new Set(withReceipts.map((row) => row.id));
+    }
+
     return {
-      data: transactions.map((t) => this.serializeTransaction(t, prefs.currency)),
+      data: transactions.map((t) =>
+        this.serializeTransaction(t, prefs.currency, receiptIds.has(t.id)),
+      ),
       total,
       page,
       limit,

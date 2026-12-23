@@ -375,5 +375,38 @@ describe('TransactionsService & IncomesController', () => {
       expect(() => parseUtcDate('2026-02-31', 'start_date')).toThrow(BadRequestException);
       expect(parseUtcDate('2026-02-28', 'start_date').toISOString()).toBe('2026-02-28T00:00:00.000Z');
     });
+
+    it('omits receipt_image blob in findAll and computes has_receipt via lightweight query (EVO-009)', async () => {
+      const txRow = {
+        id: 'tx-with-receipt',
+        user_id: 'user-1',
+        category_id: 'cat-1',
+        budget_period_id: 'period-1',
+        amount: 45000,
+        type: 'expense',
+        note: 'Cà phê',
+        transaction_date: new Date('2026-07-10T00:00:00.000Z'),
+        created_at: new Date(),
+        updated_at: new Date(),
+        category: expenseCat,
+      };
+      const txNoReceipt = { ...txRow, id: 'tx-plain', note: 'Gửi xe' };
+
+      prismaMock.transaction.findMany
+        .mockResolvedValueOnce([txRow, txNoReceipt])
+        .mockResolvedValueOnce([{ id: 'tx-with-receipt' }]);
+      prismaMock.transaction.count.mockResolvedValue(2);
+
+      const res = await service.findAll('user-1', { page: 1, limit: 20 });
+
+      const firstCallArgs = prismaMock.transaction.findMany.mock.calls[0][0];
+      expect(firstCallArgs.select).toBeDefined();
+      expect(firstCallArgs.select.receipt_image).toBeUndefined();
+      expect(firstCallArgs.include).toBeUndefined();
+
+      expect(res.data[0].has_receipt).toBe(true);
+      expect(res.data[0].receipt_image).toBeUndefined();
+      expect(res.data[1].has_receipt).toBe(false);
+    });
   });
 });

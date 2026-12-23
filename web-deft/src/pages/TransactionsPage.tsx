@@ -213,9 +213,17 @@ export const TransactionsPage: React.FC = () => {
 
   const handleDeleteConfirm = async () => {
     if (!deleteTarget) return;
-    const backup = deleteTarget;
+    let backup = deleteTarget;
     setDeleting(true);
     try {
+      // Preserve receipt image for Undo when list rows omit base64 blobs
+      if (backup.has_receipt && backup.receipt_image === undefined) {
+        try {
+          backup = await transactionsApi.getById(backup.id);
+        } catch {
+          // Proceed with delete even if receipt prefetch fails
+        }
+      }
       await transactionsApi.remove(backup.id);
       setDeleteTarget(null);
       bumpRevision();

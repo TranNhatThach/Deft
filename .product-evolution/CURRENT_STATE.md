@@ -1,6 +1,6 @@
 <!-- product-evolution-memory -->
-- **Last Updated:** 2026-12-22
-- **Commit / Ref:** d650a3a (+ uncommitted EVO-001/EVO-002 working tree)
+- **Last Updated:** 2026-12-23
+- **Commit / Ref:** 4755671 (+ uncommitted AuthPage redesign, EVO-009, beta-metrics.sql)
 - **Status:** Active
 - **Confidence:** High
 - **Confirmed By:** Unconfirmed (Agent Discovery + Fresh Automated Runs)
@@ -14,7 +14,7 @@
 | Schema Sync (`schema.sql` <-> `backend-deft/prisma/schema.sql`) | `Implemented and Verified` | SHA-256 identical (`A06E06DB...82A204`) `[FACT]` |
 | Auth, Refresh Rotation, Reuse Detection, Fail-Closed Password Reset, Consent & Privacy | `Implemented and Verified` | `backend-deft` 89/89 tests PASS (fail-closed `dev_reset_token`, refresh-token reuse session-family revocation, login bcrypt timing equalization, `proxy-addr@2.0.8` CVE fix); Web `client.test.ts` 7/7 PASS (`forgot`/`reset` excluded from 401 refresh); live Railway env (`TRUST_PROXY`, `NODE_ENV=production`, `RESEND_API_KEY`, `TURNSTILE_SECRET_KEY`) remains `Unknown / Unverified` `[FACT]` |
 | Budget Periods, Category Budgets, Burn-Rate & Weekly Analytics | `Implemented and Verified` | `getWeeklyAnalytics` now uses minimal `select` excluding `receipt_image` blobs; `copyBudgetsFromPeriod` uses single batched `groupBy` (0 N+1) + `@Throttle(10/60s)` `[FACT]` |
-| Transactions, Smart Quick-Add & CSV Export | `Implemented and Verified` | Formula-injection escaping verified; `page <= 10000` deep-OFFSET cap added; `GET /transactions` still includes `receipt_image` on list rows (`EVO-009` lazy-load candidate) `[FACT]` |
+| Transactions, Smart Quick-Add & CSV Export | `Implemented and Verified` | Formula-injection escaping verified; `page <= 10000` cap; `EVO-009` lazy-loads `receipt_image` via `GET /transactions/:id` with `has_receipt` on list rows `[FACT]` |
 | Recurring Transactions + 1-Click Due Banner (Web & Mobile) | `Implemented and Verified` | Atomic optimistic claim in `apply()` prevents double-apply race (`ConflictException`) + `@Throttle(20/60s)`; Web `DueRecurringBanner` + `/budgets?tab=recurring` verified by 4 new Vitest tests `[FACT]` |
 | Receipt Image Attachment (`receipt_image`) | `Partially Implemented` | Implemented in `schema.sql`, `shared/types.ts`, `backend-deft`, and `web-deft` (`TransactionForm.tsx`, `TransactionItem.tsx`); **0 references in `mobile-deft/src`** `[FACT]` |
 | Savings Goals (`savings_goals` + `top-up`) | `Implemented and Verified` | Backend + Web `GoalsPage` + Mobile `GoalsScreen` tests PASS `[FACT]` |
@@ -29,7 +29,7 @@
 ## Baseline Verification Snapshot
 | Check | Command | Exit Code / Status | Date |
 | :--- | :--- | :--- | :--- |
-| Backend Lint / Test / Build (post-EVO-007/008) | `cd backend-deft; npm run lint; npm test -- --no-cache; npm run build` | `PASS (0)` — `13/13 suites, 89/89 tests` | `2026-12-22` |
-| Web Lint / Test / Build (post-EVO-007) | `cd web-deft; npm run lint; npm test; npm run build` | `PASS (0)` — `11/11 files, 45/45 tests`, `npm audit --omit=dev`: `0 vulns` | `2026-12-22` |
-| Mobile Lint / Test | `cd mobile-deft; npm run lint; npm test` | `PASS (0)` — `9/9 suites, 27/27 tests` | `2026-12-22` |
+| Backend Lint / Test / Build (post-EVO-009) | `cd backend-deft; npm run lint; npm test -- --no-cache; npm run build` | `PASS (0)` — `13/13 suites, 90/90 tests` | `2026-12-23` |
+| Web Lint / Test / Build (post-EVO-009 + Auth redesign) | `cd web-deft; npm run lint; npm test; npm run build` | `PASS (0)` — `11/11 files, 45/45 tests` | `2026-12-23` |
+| Mobile Lint / Test | `cd mobile-deft; npm run lint; npm test` | `PASS (0)` — `9/9 suites, 27/27 tests` | `2026-12-23` |
 | Live Browser Visual QA (`web-deft`) | Not executed in headless L2 cycle | `UNVERIFIED` (manual/browser visual check recommended) | `2026-12-22` |

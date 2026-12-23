@@ -10,9 +10,8 @@ import { CookieNotice } from '@/components/CookieNotice';
 import { Icon } from '@/components/Icon';
 import { LegalModal } from '@/components/LegalModals';
 import { PasswordStrengthChecklist } from '@/components/PasswordStrengthChecklist';
-import { ThemeBackdrop } from '@/components/ThemeBackdrop';
 import { TurnstileSlot } from '@/components/TurnstileSlot';
-import { Badge, Button, Input } from '@/components/ui';
+import { Button, Input } from '@/components/ui';
 
 interface AuthPageProps {
   mode: 'login' | 'register';
@@ -187,200 +186,129 @@ export const AuthPage: React.FC<AuthPageProps> = ({ mode }) => {
   };
 
   return (
-    <div className="relative flex min-h-screen bg-canvas text-ink">
-      <ThemeBackdrop />
-
-      {/* Left Distinctive Fintech Showcase Panel (Desktop) */}
-      <aside className="relative z-10 hidden flex-col justify-between border-r border-hairline bg-sidebar/75 p-10 backdrop-blur-[2px] lg:flex lg:w-[46%] xl:w-[48%]">
+    <div className="relative flex min-h-screen bg-white text-ink dark:bg-[#0B1120]">
+      {/* Left Minimalist Brand Panel (Desktop) — Obsidian Slate */}
+      <aside className="relative hidden flex-col justify-between overflow-hidden bg-[#0A0F1E] p-12 text-white lg:flex lg:w-[44%] xl:w-[46%]">
+        {/* Subtle restrained architectural grid + soft ambient brand corner glow */}
         <div
           aria-hidden="true"
-          className="pointer-events-none absolute inset-0 opacity-50"
+          className="pointer-events-none absolute inset-0"
           style={{
-            backgroundImage: 'radial-gradient(var(--border-hairline) 1px, transparent 1px)',
-            backgroundSize: '20px 20px',
+            backgroundImage:
+              'radial-gradient(640px circle at 12% 8%, rgba(47, 111, 237, 0.22), transparent 58%)',
+          }}
+        />
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-0 opacity-[0.07]"
+          style={{
+            backgroundImage:
+              'linear-gradient(to right, #ffffff 1px, transparent 1px), linear-gradient(to bottom, #ffffff 1px, transparent 1px)',
+            backgroundSize: '48px 48px',
+            maskImage: 'radial-gradient(ellipse 80% 70% at 30% 45%, #000 30%, transparent 100%)',
+            WebkitMaskImage:
+              'radial-gradient(ellipse 80% 70% at 30% 45%, #000 30%, transparent 100%)',
           }}
         />
 
         {/* Brand Lockup */}
-        <div className="relative z-10 flex items-center gap-3">
-          <BrandMark size={32} />
-          <div>
-            <span className="block text-base font-bold tracking-tight text-ink">DEFT</span>
-            <span className="block text-[11px] font-medium text-ink-muted">
-              Student Finance Workspace
-            </span>
-          </div>
+        <div className="relative z-10 flex items-center gap-2.5">
+          <BrandMark size={30} withAccessory={false} />
+          <span className="text-base font-semibold tracking-tight text-white">DEFT</span>
         </div>
 
-        {/* Core Positioning & Clean Product Preview */}
-        <div className="relative z-10 mx-auto w-full max-w-md space-y-6">
-          <div>
-            <Badge tone="brand">Ngân sách sinh viên tinh gọn</Badge>
-            <h1 className="mt-3 text-2xl font-bold leading-snug tracking-tight text-ink">
-              Kiểm soát chi tiêu hàng ngày và ngân sách theo kỳ thật rõ ràng.
+        {/* Restrained Editorial Headline & Value Strip (Zero cards/chips/badges) */}
+        <div className="relative z-10 max-w-md space-y-8">
+          <div className="space-y-4">
+            <h1 className="text-[34px] font-semibold leading-[1.15] tracking-[-0.03em] text-white xl:text-[40px]">
+              Chi tiêu rõ ràng.
+              <br />
+              <span className="text-slate-400">Ngân sách chủ động.</span>
             </h1>
-            <p className="mt-2.5 text-sm leading-relaxed text-ink-secondary">
-              Ghi giao dịch trong vài giây, theo dõi hạn mức theo danh mục, nhận cảnh báo ngưỡng 50% – 100% và tích lũy mục tiêu tiết kiệm trên cùng một giao diện.
+            <p className="text-[15px] leading-relaxed text-slate-400">
+              Ghi chép thu chi, phân bổ hạn mức theo kỳ và theo dõi dòng tiền cá nhân trên cùng một không gian tinh gọn.
             </p>
           </div>
 
-          {/* Crisp UI Preview Card (Zero Stock Photos) */}
-          <div className="card-elevated rounded-2xl border border-hairline bg-surface p-5">
-            <div className="flex items-center justify-between gap-2">
-              <div className="flex items-center gap-2">
-                <span className="flex h-8 w-8 items-center justify-center rounded-xl bg-brand-soft text-brand-text">
-                  <Icon name="wallet" size={16} />
-                </span>
-                <div>
-                  <p className="text-xs font-semibold text-ink">Cơ chế theo dõi ngân sách kỳ</p>
-                  <p className="text-[11px] text-ink-muted">4 mốc cảnh báo tự động</p>
-                </div>
-              </div>
-              <Badge tone="safe">Cập nhật tức thì</Badge>
-            </div>
-
-            {/* Clean Visual Threshold Strip */}
-            <div className="mt-4 grid grid-cols-4 gap-2 text-center tabular-nums">
-              <div className="rounded-xl border border-amber-200/80 bg-amber-50 px-2 py-2 dark:border-amber-500/25 dark:bg-amber-500/10">
-                <p className="text-xs font-bold text-amber-700 dark:text-amber-300">50%</p>
-                <p className="mt-0.5 text-[10px] font-medium text-amber-700/80 dark:text-amber-200/80">
-                  Chú ý
-                </p>
-              </div>
-              <div className="rounded-xl border border-orange-200/80 bg-orange-50 px-2 py-2 dark:border-orange-500/25 dark:bg-orange-500/10">
-                <p className="text-xs font-bold text-orange-700 dark:text-orange-300">70%</p>
-                <p className="mt-0.5 text-[10px] font-medium text-orange-700/80 dark:text-orange-200/80">
-                  Cảnh báo
-                </p>
-              </div>
-              <div className="rounded-xl border border-red-200/80 bg-red-50 px-2 py-2 dark:border-red-500/25 dark:bg-red-500/10">
-                <p className="text-xs font-bold text-red-700 dark:text-red-300">80%</p>
-                <p className="mt-0.5 text-[10px] font-medium text-red-700/80 dark:text-red-200/80">
-                  Cao
-                </p>
-              </div>
-              <div className="rounded-xl border border-rose-200/80 bg-rose-50 px-2 py-2 dark:border-rose-500/25 dark:bg-rose-500/10">
-                <p className="text-xs font-bold text-rose-700 dark:text-rose-300">100%</p>
-                <p className="mt-0.5 text-[10px] font-medium text-rose-700/80 dark:text-rose-200/80">
-                  Vượt mức
+          <div className="space-y-4 border-t border-white/10 pt-7">
+            <div className="flex items-start gap-3">
+              <Icon name="zap" size={16} className="mt-0.5 shrink-0 text-blue-400" forceLucide />
+              <div>
+                <p className="text-sm font-medium text-slate-100">Ghi chép trong vài giây</p>
+                <p className="mt-0.5 text-xs text-slate-400">
+                  Nhập nhanh bằng ngôn ngữ tự nhiên hoặc hóa đơn định kỳ một chạm.
                 </p>
               </div>
             </div>
-
-            <div className="mt-4 space-y-2.5 border-t border-hairline pt-4">
-              <div className="flex items-center gap-2.5 text-xs text-ink-secondary">
-                <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-lg bg-brand-soft text-brand-text">
-                  <Icon name="bar-chart-3" size={13} />
-                </span>
-                <span>Phân tích chi tiêu 4 tuần &amp; tỷ trọng từng danh mục.</span>
+            <div className="flex items-start gap-3">
+              <Icon name="layers" size={16} className="mt-0.5 shrink-0 text-blue-400" forceLucide />
+              <div>
+                <p className="text-sm font-medium text-slate-100">Đồng bộ Web &amp; Mobile</p>
+                <p className="mt-0.5 text-xs text-slate-400">
+                  Số liệu ngân sách và mục tiêu tiết kiệm nhất quán mọi lúc.
+                </p>
               </div>
-              <div className="flex items-center gap-2.5 text-xs text-ink-secondary">
-                <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-lg bg-brand-soft text-brand-text">
-                  <Icon name="target" size={13} />
-                </span>
-                <span>Lập mục tiêu tiết kiệm và nạp dần theo từng khoản nhỏ.</span>
-              </div>
-              <div className="flex items-center gap-2.5 text-xs text-ink-secondary">
-                <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-lg bg-brand-soft text-brand-text">
-                  <Icon name="shield-check" size={13} />
-                </span>
-                <span>Toàn quyền xuất dữ liệu JSON/CSV hoặc xóa tài khoản bất kỳ lúc nào.</span>
+            </div>
+            <div className="flex items-start gap-3">
+              <Icon name="shield-check" size={16} className="mt-0.5 shrink-0 text-blue-400" forceLucide />
+              <div>
+                <p className="text-sm font-medium text-slate-100">Toàn quyền dữ liệu</p>
+                <p className="mt-0.5 text-xs text-slate-400">
+                  Xuất JSON/CSV hoặc xóa vĩnh viễn tài khoản bất kỳ lúc nào.
+                </p>
               </div>
             </div>
           </div>
         </div>
 
-        <p className="relative z-10 text-xs leading-relaxed text-ink-muted">
-          DEFT là công cụ ghi chép và lập ngân sách cá nhân. Ứng dụng không phải ngân hàng, ví điện tử hay dịch vụ tín dụng.
+        <p className="relative z-10 text-xs text-slate-500">
+          Công cụ ghi chép &amp; lập ngân sách cá nhân. Không phải ngân hàng hay ví điện tử.
         </p>
       </aside>
 
-      {/* Right Auth Form Column (Mobile-first) */}
-      <div className="relative z-10 flex min-w-0 flex-1 flex-col">
-        <header className="flex h-14 items-center justify-between px-4 sm:px-6">
+      {/* Right Clean Auth Form Column (Borderless Canvas) */}
+      <div className="relative flex min-w-0 flex-1 flex-col">
+        <header className="flex h-16 items-center justify-between px-5 sm:px-8">
           <Link to="/login" className="flex items-center gap-2.5 lg:hidden">
-            <BrandMark size={28} />
-            <span className="text-base font-bold tracking-tight text-ink">DEFT</span>
+            <BrandMark size={28} withAccessory={false} />
+            <span className="text-base font-semibold tracking-tight text-ink">DEFT</span>
           </Link>
-          <div className="ml-auto flex items-center gap-2">
+          <div className="ml-auto">
             <button
               type="button"
               onClick={toggleTheme}
               aria-label={theme === 'dark' ? 'Chuyển sang giao diện Sáng' : 'Chuyển sang giao diện Tối'}
-              className="flex h-9 w-9 items-center justify-center rounded-xl border border-hairline bg-surface text-ink-secondary transition-colors hover:border-brand-border hover:bg-brand-soft hover:text-brand-text"
+              className="flex h-9 w-9 items-center justify-center rounded-lg border border-hairline bg-surface text-ink-secondary transition-colors hover:bg-subtle hover:text-ink"
             >
-              <Icon name={theme === 'dark' ? 'sun' : 'moon'} size={16} />
+              <Icon name={theme === 'dark' ? 'sun' : 'moon'} size={15} forceLucide />
             </button>
           </div>
         </header>
 
-        <main className="flex flex-1 items-center justify-center px-4 pt-2 pb-24 sm:px-6">
-          <div className="w-full max-w-[432px] space-y-5">
-            {/* Mobile Brand Intro */}
-            <div className="text-center lg:hidden">
-              <p className="text-xs font-semibold uppercase tracking-wider text-brand-text">
-                DEFT Student Finance
+        <main className="flex flex-1 items-center justify-center px-5 pb-12 sm:px-8">
+          <div className="w-full max-w-[368px] space-y-6">
+            <div className="space-y-1.5">
+              <h2 className="text-2xl font-semibold tracking-[-0.025em] text-ink">
+                {recoveryMode === 'forgot'
+                  ? 'Quên mật khẩu'
+                  : recoveryMode === 'reset'
+                    ? 'Đặt lại mật khẩu mới'
+                    : isRegister
+                      ? 'Tạo tài khoản DEFT'
+                      : 'Đăng nhập'}
+              </h2>
+              <p className="text-sm text-ink-secondary">
+                {recoveryMode === 'forgot'
+                  ? 'Nhập email để nhận hướng dẫn khôi phục tài khoản.'
+                  : recoveryMode === 'reset'
+                    ? 'Nhập mã xác nhận và mật khẩu mới của bạn.'
+                    : isRegister
+                      ? 'Bắt đầu theo dõi chi tiêu và ngân sách trong vài phút.'
+                      : 'Tiếp tục quản lý ngân sách cá nhân của bạn.'}
               </p>
-              <h1 className="mt-1 text-xl font-bold tracking-tight text-ink">
-                {isRegister ? 'Bắt đầu quản lý ngân sách' : 'Chào mừng trở lại'}
-              </h1>
             </div>
 
-            <div className="card-elevated rounded-2xl border border-hairline bg-surface p-5 sm:p-7">
-              {/* Segmented Auth Mode Switcher */}
-              <div
-                role="tablist"
-                aria-label="Chế độ xác thực"
-                className="mb-6 grid grid-cols-2 gap-1 rounded-xl border border-hairline bg-subtle p-1"
-              >
-                <Link
-                  to="/login"
-                  role="tab"
-                  aria-selected={!isRegister}
-                  className={`flex h-9 items-center justify-center rounded-lg text-xs font-semibold transition-colors ${
-                    !isRegister
-                      ? 'bg-surface text-brand-text shadow-xs'
-                      : 'text-ink-secondary hover:text-ink'
-                  }`}
-                >
-                  Đăng nhập
-                </Link>
-                <Link
-                  to="/register"
-                  role="tab"
-                  aria-selected={isRegister}
-                  className={`flex h-9 items-center justify-center rounded-lg text-xs font-semibold transition-colors ${
-                    isRegister
-                      ? 'bg-surface text-brand-text shadow-xs'
-                      : 'text-ink-secondary hover:text-ink'
-                  }`}
-                >
-                  Đăng ký
-                </Link>
-              </div>
-
-              <div className="mb-5">
-                <h2 className="text-xl font-bold tracking-tight text-ink">
-                  {recoveryMode === 'forgot'
-                    ? 'Quên mật khẩu'
-                    : recoveryMode === 'reset'
-                      ? 'Đặt lại mật khẩu mới'
-                      : isRegister
-                        ? 'Tạo tài khoản DEFT'
-                        : 'Đăng nhập vào DEFT'}
-                </h2>
-                <p className="mt-1 text-xs leading-relaxed text-ink-secondary">
-                  {recoveryMode === 'forgot'
-                    ? 'Nhập email tài khoản để nhận hướng dẫn và mã đặt lại mật khẩu.'
-                    : recoveryMode === 'reset'
-                      ? 'Nhập mã xác nhận và mật khẩu mới để khôi phục quyền truy cập.'
-                      : isRegister
-                        ? 'Thiết lập tài khoản để bắt đầu theo dõi chi tiêu và ngân sách cá nhân.'
-                        : 'Nhập email và mật khẩu để truy cập không gian tài chính của bạn.'}
-                </p>
-              </div>
-
-              <form onSubmit={handleSubmit} className="space-y-4" noValidate>
+            <form onSubmit={handleSubmit} className="space-y-4" noValidate>
                 {recoveryMode === 'none' && isRegister && (
                   <Input
                     id="auth-display-name"
@@ -610,7 +538,7 @@ export const AuthPage: React.FC<AuthPageProps> = ({ mode }) => {
                 )}
               </form>
 
-              <p className="mt-5 text-center text-xs text-ink-secondary">
+              <p className="text-center text-sm text-ink-secondary">
                 {isRegister ? (
                   <>
                     Đã có tài khoản?{' '}
@@ -622,22 +550,22 @@ export const AuthPage: React.FC<AuthPageProps> = ({ mode }) => {
                   <>
                     Chưa có tài khoản?{' '}
                     <Link to="/register" className="font-semibold text-brand-text hover:underline">
-                      Đăng ký ngay
+                      Đăng ký
                     </Link>
                   </>
                 )}
               </p>
-            </div>
 
-            <p className="px-2 text-center text-[11px] leading-relaxed text-ink-muted lg:hidden">
-              DEFT là công cụ ghi chép ngân sách cá nhân, không phải ngân hàng hay ví điện tử.
+            <CookieNotice onOpenPrivacy={() => setLegalDoc('privacy')} inline />
+
+            <p className="text-center text-[11px] leading-relaxed text-ink-muted lg:hidden">
+              Công cụ ghi chép &amp; lập ngân sách cá nhân. Không phải ngân hàng hay ví điện tử.
             </p>
           </div>
         </main>
       </div>
 
       <LegalModal doc={legalDoc} onClose={() => setLegalDoc(null)} />
-      <CookieNotice onOpenPrivacy={() => setLegalDoc('privacy')} aboveBottomNav={false} />
     </div>
   );
 };

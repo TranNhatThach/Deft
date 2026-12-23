@@ -199,6 +199,10 @@ export const transactionsApi = {
     );
     return data;
   },
+  async getById(id: string): Promise<Transaction> {
+    const { data } = await apiClient.get<Transaction>(API_PATHS.TRANSACTIONS.BY_ID(id));
+    return data;
+  },
   async create(dto: CreateTransactionDto): Promise<Transaction> {
     const { data } = await apiClient.post<Transaction>(API_PATHS.TRANSACTIONS.BASE, dto);
     return data;
