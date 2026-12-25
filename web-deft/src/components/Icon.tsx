@@ -271,7 +271,8 @@ export const Icon: React.FC<IconProps> = ({
   const themeCtx = useOptionalTheme();
   const useCute =
     !forceLucide &&
-    themeCtx?.activePack.skin.iconPack === 'cute-svg' &&
+    !themeCtx?.adminCleanMode &&
+    themeCtx?.effectivePack?.skin.iconPack === 'cute-svg' &&
     themeCtx?.decorationsEnabled !== false &&
     Boolean(name && CUTE_ICON_KEYS.has(name));
 

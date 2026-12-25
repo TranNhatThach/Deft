@@ -11,8 +11,10 @@ import { CelebrationOverlay } from './theme/CelebrationOverlay';
  *   and independent ambient motion toggle.
  */
 export const ThemeBackdrop: React.FC = () => {
-  const { activePack, theme, backdropIntensity } = useTheme();
-  const { backdrop } = activePack;
+  const { effectivePack, previewMode, theme, backdropIntensity, adminCleanMode } = useTheme();
+  if (adminCleanMode) return null;
+  const effectiveMode = previewMode ?? theme;
+  const { backdrop } = effectivePack;
 
   const renderBackdropLayer = () => {
     if (backdropIntensity === 'off' || backdrop.type === 'none') {
@@ -30,8 +32,8 @@ export const ThemeBackdrop: React.FC = () => {
         : desktopUrl;
 
       const baseOpacity =
-        theme === 'dark' ? (backdrop.darkOpacity ?? 0.28) : (backdrop.lightOpacity ?? 0.85);
-      const effectiveOpacity = Math.min(theme === 'dark' ? 0.42 : 0.98, baseOpacity * boost);
+        effectiveMode === 'dark' ? (backdrop.darkOpacity ?? 0.28) : (backdrop.lightOpacity ?? 0.85);
+      const effectiveOpacity = Math.min(effectiveMode === 'dark' ? 0.42 : 0.98, baseOpacity * boost);
 
       return (
         <div
@@ -61,7 +63,7 @@ export const ThemeBackdrop: React.FC = () => {
             className="absolute inset-0"
             style={{
               background:
-                theme === 'dark'
+                effectiveMode === 'dark'
                   ? 'linear-gradient(180deg, rgba(8, 14, 28, 0.55) 0%, rgba(8, 14, 28, 0.25) 60%, rgba(8, 14, 28, 0.4) 100%)'
                   : backdropIntensity === 'vivid'
                     ? 'transparent'
@@ -74,7 +76,7 @@ export const ThemeBackdrop: React.FC = () => {
 
     if (backdrop.type === 'pattern' && backdrop.patternKey) {
       const baseOpacity =
-        theme === 'dark' ? (backdrop.darkOpacity ?? 0.3) : (backdrop.lightOpacity ?? 0.6);
+        effectiveMode === 'dark' ? (backdrop.darkOpacity ?? 0.3) : (backdrop.lightOpacity ?? 0.6);
       const effectiveOpacity = Math.min(0.85, baseOpacity * boost);
 
       let backgroundImage = 'radial-gradient(var(--border-hairline) 1.5px, transparent 1.5px)';

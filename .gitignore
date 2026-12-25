@@ -3,27 +3,65 @@ node_modules/
 **/node_modules/
 .pnpm-store/
 
-# Environment Variables (NEVER COMMIT)
+# Environment Variables & Secrets (NEVER COMMIT)
 .env
 .env.*
 !.env.example
 **/.env
 **/.env.*
 !**/.env.example
+secrets/
+*.pem
+*.key
+*.p12
+*.pfx
+*.jks
+*.keystore
 
-# Build outputs
+# Database Dumps, Backups & Internal Ad-hoc SQL
+*.dump
+*.bak
+*.sqlite
+*.sqlite3
+*.db
+backup*.sql
+dump*.sql
+pg_dump*.sql
+*.local.sql
+backend-deft/prisma/beta-metrics.sql
+backend-deft/prisma/feedback-inbox.sql
+
+# Screenshots, Recordings, Archives & Temporary Exports
+ui-screenshots/
+screenshots/
+*.zip
+*.mp4
+*.mov
+*.webm
+*.tgz
+
+# Internal Notes, Audits & Agent Memory (kept locally, not pushed)
+SECURITY_AUDIT.md
+PRE_LAUNCH_CHECKLIST.md
+.product-evolution/
+
+# Build Outputs & Caches
 dist/
 **/dist/
 build/
 .expo/
 **/.expo/
 web-build/
-*.tgz
-*.log
 coverage/
 **/coverage/
+.cache/
+*.log
+*.pid
+*.seed
+*.orig
+*.swp
 
-# IDE / Hosting
+# IDE / OS / Hosting
 .DS_Store
 Thumbs.db
 .vscode/

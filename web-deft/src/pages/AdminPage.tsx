@@ -18,6 +18,7 @@ import type {
 } from '@shared/types';
 import { adminApi } from '@/api/services';
 import { useAuth } from '@/contexts/AuthContext';
+import { useTheme } from '@/contexts/ThemeContext';
 import { useToast } from '@/contexts/ToastContext';
 import {
   buildCsvContent,
@@ -81,7 +82,14 @@ function pctOf(part: number, total: number): number {
 
 export const AdminPage: React.FC = () => {
   const { user } = useAuth();
+  const { setAdminCleanMode } = useTheme();
   const { showToast } = useToast();
+
+  // Part 8: Lock crisp solid high-contrast surfaces while operating inside /admin.
+  useEffect(() => {
+    setAdminCleanMode(true);
+    return () => setAdminCleanMode(false);
+  }, [setAdminCleanMode]);
 
   const [tab, setTab] = useState<AdminTab>('overview');
   const [overview, setOverview] = useState<AdminOverviewResponse | null>(null);

@@ -18,6 +18,54 @@ const CUSTOM_THEME_PACKS_KEY = 'deft.ui.custom_theme_packs_v2';
 const SIDEBAR_KEY = 'deft.ui.sidebar_collapsed';
 const COOKIE_ACK_KEY = 'deft.ui.cookie_notice_ack';
 const REMINDER_PREF_KEY = 'deft.ui.daily_reminder_v1';
+const THEME_OVERRIDES_KEY = 'deft.ui.theme_overrides_v1';
+
+export type StoredThemePreference = 'light' | 'dark' | 'system';
+
+export interface StoredThemeOverrides {
+  iconPack?: 'lucide' | 'cute-svg';
+  fontPreset?: 'inter' | 'nunito';
+  wallpaperKey?: 'none' | 'winter-frost' | 'spring-blossom' | 'autumn-study' | 'cute-pastel';
+}
+
+export function getStoredThemeOverrides(): StoredThemeOverrides {
+  try {
+    const raw = window.localStorage.getItem(THEME_OVERRIDES_KEY);
+    if (!raw) return {};
+    const parsed = JSON.parse(raw) as Record<string, unknown>;
+    const out: StoredThemeOverrides = {};
+    if (parsed.iconPack === 'lucide' || parsed.iconPack === 'cute-svg') {
+      out.iconPack = parsed.iconPack;
+    }
+    if (parsed.fontPreset === 'inter' || parsed.fontPreset === 'nunito') {
+      out.fontPreset = parsed.fontPreset;
+    }
+    if (
+      parsed.wallpaperKey === 'none' ||
+      parsed.wallpaperKey === 'winter-frost' ||
+      parsed.wallpaperKey === 'spring-blossom' ||
+      parsed.wallpaperKey === 'autumn-study' ||
+      parsed.wallpaperKey === 'cute-pastel'
+    ) {
+      out.wallpaperKey = parsed.wallpaperKey;
+    }
+    return out;
+  } catch {
+    return {};
+  }
+}
+
+export function setStoredThemeOverrides(overrides: StoredThemeOverrides): void {
+  try {
+    if (Object.keys(overrides).length === 0) {
+      window.localStorage.removeItem(THEME_OVERRIDES_KEY);
+    } else {
+      window.localStorage.setItem(THEME_OVERRIDES_KEY, JSON.stringify(overrides));
+    }
+  } catch {
+    // Ignore quota/access errors
+  }
+}
 
 export interface StoredReminderPrefs {
   enabled: boolean;
@@ -68,16 +116,16 @@ export function setStoredRefreshToken(token: string | null): void {
   }
 }
 
-export function getStoredTheme(): 'light' | 'dark' | null {
+export function getStoredTheme(): StoredThemePreference | null {
   try {
     const val = window.localStorage.getItem(THEME_KEY);
-    return val === 'dark' || val === 'light' ? val : null;
+    return val === 'dark' || val === 'light' || val === 'system' ? val : null;
   } catch {
     return null;
   }
 }
 
-export function setStoredTheme(theme: 'light' | 'dark'): void {
+export function setStoredTheme(theme: StoredThemePreference): void {
   try {
     window.localStorage.setItem(THEME_KEY, theme);
   } catch {

@@ -13,6 +13,7 @@ import { LegalModal } from './LegalModals';
 import { FeedbackModal } from './FeedbackModal';
 import { CookieNotice } from './CookieNotice';
 import { ThemeBackdrop } from './ThemeBackdrop';
+import { ThemePreviewBar } from './ThemePreviewBar';
 import { Button } from './ui/Button';
 
 const VinylPlayerWidget = lazy(() =>
@@ -475,6 +476,7 @@ export const AppShell: React.FC<{ children: React.ReactNode }> = ({ children }) 
         onClose={() => setFeedbackOpen(false)}
       />
       <CookieNotice onOpenPrivacy={() => openLegalDoc('privacy')} />
+      <ThemePreviewBar />
     </div>
   );
 };

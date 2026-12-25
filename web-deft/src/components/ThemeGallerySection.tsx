@@ -19,6 +19,7 @@ import {
   type WallpaperAssetKey,
 } from '@/themes';
 import { Icon } from './Icon';
+import { triggerFileDownload } from '@/utils/format';
 import { Badge, Button, Card, Input, Select, Textarea } from './ui';
 
 const QUICK_SEED_COLORS = [
@@ -48,12 +49,19 @@ const SURFACE_LABELS: Record<SurfaceStyle, string> = {
 export const ThemeGallerySection: React.FC = () => {
   const {
     theme,
-    setTheme,
+    themePreference,
+    setThemePreference,
     packSelection,
     setPackSelection,
     activePack,
     activeSeasonalPack,
     allPacks,
+    previewPackId,
+    startPreview,
+    themeOverrides,
+    hasThemeOverrides,
+    setThemeOverride,
+    resetThemeOverrides,
     backdropIntensity,
     setBackdropIntensity,
     ambientFxEnabled,
@@ -263,22 +271,26 @@ export const ThemeGallerySection: React.FC = () => {
           </div>
         </div>
 
-        {/* Light / Dark Axis */}
+        {/* Light / Dark / System Axis */}
         <div className="inline-flex self-start rounded-xl border border-hairline bg-subtle p-1">
-          {(['light', 'dark'] as const).map((mode) => (
+          {([
+            { id: 'light', label: 'Sáng', icon: 'sun' },
+            { id: 'dark', label: 'Tối', icon: 'moon' },
+            { id: 'system', label: 'Hệ thống', icon: 'settings' },
+          ] as const).map((item) => (
             <button
-              key={mode}
+              key={item.id}
               type="button"
-              aria-pressed={theme === mode}
-              onClick={() => setTheme(mode)}
-              className={`inline-flex h-8 items-center gap-1.5 rounded-lg px-3 text-xs font-medium transition-colors ${
-                theme === mode
+              aria-pressed={themePreference === item.id}
+              onClick={() => setThemePreference(item.id)}
+              className={`inline-flex h-8 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-lg px-2.5 text-xs font-medium transition-colors ${
+                themePreference === item.id
                   ? 'bg-surface font-semibold text-brand-text shadow-xs'
                   : 'text-ink-secondary hover:text-ink'
               }`}
             >
-              <Icon name={mode === 'dark' ? 'moon' : 'sun'} size={14} forceLucide />
-              {mode === 'dark' ? 'Tối' : 'Sáng'}
+              <Icon name={item.icon} size={13} forceLucide />
+              {item.label}
             </button>
           ))}
         </div>
@@ -378,12 +390,91 @@ export const ThemeGallerySection: React.FC = () => {
             </button>
           </div>
         </div>
+
+        {/* Layer Overrides (Part 7: Mix Icon Pack / Font / Wallpaper independently + Reset) */}
+        <div className="space-y-2.5 border-t border-hairline pt-3">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <p className="text-[11px] font-semibold uppercase tracking-wide text-ink-muted">
+              Ghi đè từng lớp giao diện
+            </p>
+            {hasThemeOverrides && (
+              <Button
+                variant="ghost"
+                size="sm"
+                leftIcon="rotate-ccw"
+                onClick={() => {
+                  resetThemeOverrides();
+                  showToast({ variant: 'info', title: 'Đã đặt lại theo Theme gốc' });
+                }}
+              >
+                Đặt lại theo Theme gốc
+              </Button>
+            )}
+          </div>
+          <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-3">
+            <Select
+              id="theme-override-icon-pack"
+              label="Bộ Icon"
+              value={themeOverrides.iconPack ?? 'theme'}
+              onChange={(e) =>
+                setThemeOverride(
+                  'iconPack',
+                  e.target.value === 'theme'
+                    ? undefined
+                    : (e.target.value as 'lucide' | 'cute-svg'),
+                )
+              }
+            >
+              <option value="theme">Theo Theme gốc</option>
+              <option value="lucide">Lucide (nét đơn)</option>
+              <option value="cute-svg">Cute SVG (minh họa)</option>
+            </Select>
+            <Select
+              id="theme-override-font"
+              label="Font chữ"
+              value={themeOverrides.fontPreset ?? 'theme'}
+              onChange={(e) =>
+                setThemeOverride(
+                  'fontPreset',
+                  e.target.value === 'theme'
+                    ? undefined
+                    : (e.target.value as 'inter' | 'nunito'),
+                )
+              }
+            >
+              <option value="theme">Theo Theme gốc</option>
+              <option value="inter">Inter (hiện đại)</option>
+              <option value="nunito">Nunito (bo tròn)</option>
+            </Select>
+            <Select
+              id="theme-override-wallpaper"
+              label="Hình nền"
+              value={themeOverrides.wallpaperKey ?? 'theme'}
+              onChange={(e) =>
+                setThemeOverride(
+                  'wallpaperKey',
+                  e.target.value === 'theme'
+                    ? undefined
+                    : (e.target.value as 'none' | WallpaperAssetKey),
+                )
+              }
+            >
+              <option value="theme">Theo Theme gốc</option>
+              <option value="none">Không dùng nền</option>
+              <option value="winter-frost">Mùa Đông · Winter Frost</option>
+              <option value="cute-pastel">Cute Pastel · Mây &amp; Sao</option>
+              <option value="spring-blossom">Mùa Xuân · Hoa Đào</option>
+              <option value="autumn-study">Mùa Thu · Tự Học</option>
+            </Select>
+          </div>
+        </div>
       </div>
 
       {/* Theme Packs Grid */}
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
         {allPacks.map((pack) => {
           const isSelected = activePack.id === pack.id;
+          const isPreviewingThis = previewPackId === pack.id;
           const isActiveSeason = Boolean(
             pack.eventWindow && isDateInEventWindow(pack.eventWindow),
           );
@@ -393,17 +484,14 @@ export const ThemeGallerySection: React.FC = () => {
             <div
               key={pack.id}
               className={`group relative flex flex-col rounded-2xl border p-3 transition-all ${
-                isSelected
-                  ? 'border-brand bg-brand-soft/35 ring-1 ring-brand-border'
-                  : 'border-hairline bg-surface hover:border-brand-border/80'
+                isPreviewingThis
+                  ? 'border-warning bg-warning/5 ring-1 ring-warning/40'
+                  : isSelected
+                    ? 'border-brand bg-brand-soft/35 ring-1 ring-brand-border'
+                    : 'border-hairline bg-surface hover:border-brand-border/80'
               }`}
             >
-              <button
-                type="button"
-                aria-pressed={isSelected}
-                onClick={() => setPackSelection(pack.id)}
-                className="flex flex-1 flex-col text-left"
-              >
+              <div className="flex flex-1 flex-col text-left">
                 {renderPackPreview(pack)}
 
                 <div className="mt-3 flex items-start justify-between gap-2">
@@ -431,21 +519,62 @@ export const ThemeGallerySection: React.FC = () => {
                   </Badge>
                   <Badge tone="neutral">{SURFACE_LABELS[pack.skin.surfaceStyle]}</Badge>
                   {pack.skin.fontPreset === 'nunito' && <Badge tone="neutral">Nunito tròn</Badge>}
+                  {isPreviewingThis && <Badge tone="warning">Đang xem thử</Badge>}
                 </div>
-              </button>
+              </div>
+
+              <div className="mt-3 flex items-center gap-2 border-t border-hairline/70 pt-2.5">
+                <Button
+                  variant="secondary"
+                  size="sm"
+                  leftIcon="eye"
+                  aria-label={`Xem thử ${pack.name}`}
+                  className="flex-1"
+                  onClick={() => startPreview(pack.id)}
+                >
+                  Xem thử
+                </Button>
+                <Button
+                  variant={isSelected ? 'secondary' : 'primary'}
+                  size="sm"
+                  aria-label={isSelected ? `Đang dùng ${pack.name}` : `Áp dụng ${pack.name}`}
+                  className="flex-1"
+                  disabled={isSelected}
+                  onClick={() => setPackSelection(pack.id)}
+                >
+                  {isSelected ? 'Đang dùng' : 'Áp dụng'}
+                </Button>
+              </div>
 
               {isRemovable && (
-                <button
-                  type="button"
-                  aria-label={`Xóa gói giao diện ${pack.name}`}
-                  onClick={() => {
-                    deleteCustomPack(pack.id);
-                    showToast({ variant: 'info', title: `Đã xóa gói "${pack.name}"` });
-                  }}
-                  className="absolute right-4 top-4 z-20 flex h-7 w-7 items-center justify-center rounded-lg border border-hairline bg-surface/90 text-ink-muted shadow-xs transition-colors hover:text-exceeded"
-                >
-                  <Icon name="trash-2" size={13} forceLucide />
-                </button>
+                <div className="absolute right-4 top-4 z-20 flex items-center gap-1.5">
+                  <button
+                    type="button"
+                    aria-label={`Xuất JSON gói giao diện ${pack.name}`}
+                    onClick={() => {
+                      triggerFileDownload(
+                        JSON.stringify(pack, null, 2),
+                        `deft-theme-${pack.id}.json`,
+                        'application/json;charset=utf-8',
+                      );
+                      showToast({ variant: 'success', title: `Đã xuất JSON gói "${pack.name}"` });
+                    }}
+                    className="flex h-7 w-7 items-center justify-center rounded-lg border border-hairline bg-surface/90 text-ink-muted shadow-xs transition-colors hover:text-brand-text"
+                  >
+                    <Icon name="download" size={13} forceLucide />
+                  </button>
+                  <button
+                    type="button"
+                    aria-label={`Xóa gói giao diện ${pack.name}`}
+                    onClick={() => {
+                      deleteCustomPack(pack.id);
+                      showToast({ variant: 'info', title: `Đã xóa gói "${pack.name}"` });
+                    }}
+                    className="flex h-7 w-7 items-center justify-center rounded-lg border border-hairline bg-surface/90 text-ink-muted shadow-xs transition-colors hover:text-exceeded"
+                  >
+                    <Icon name="trash-2" size={13} forceLucide />
+                  </button>
+                </div>
               )}
             </div>
           );

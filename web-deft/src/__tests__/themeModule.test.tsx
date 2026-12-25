@@ -88,7 +88,7 @@ describe('ThemeSkin V2 Engine (Phases 1–3) & Safety', () => {
     );
 
     // Switch to Cute Pastel Sticker showcase
-    fireEvent.click(screen.getByRole('button', { name: /Cute Pastel · Sticker/i }));
+    fireEvent.click(screen.getByRole('button', { name: /Áp dụng Cute Pastel · Sticker/i }));
     expect(document.documentElement.dataset.themePack).toBe('cute-pastel');
     expect(document.documentElement.dataset.surfaceStyle).toBe('sticker');
     expect(document.documentElement.dataset.fontPreset).toBe('nunito');

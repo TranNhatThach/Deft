@@ -8,8 +8,8 @@ import type { ProgressThumbType } from '@/themes';
  */
 export const FrameDecorationOverlay: React.FC = () => {
   const theme = useOptionalTheme();
-  if (!theme || !theme.decorationsEnabled) return null;
-  const deco = theme.activePack.skin.frameDecoration;
+  if (!theme || theme.adminCleanMode || !theme.decorationsEnabled) return null;
+  const deco = (theme.previewPack ?? theme.activePack).skin.frameDecoration;
 
   if (deco === 'none') return null;
 
