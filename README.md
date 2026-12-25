@@ -97,6 +97,25 @@ npx expo start
 
 ---
 
+## Triển khai Production (Docker Compose)
+
+1. Tạo file `.env` ở thư mục gốc từ mẫu:
+   ```bash
+   cp .env.deploy.example .env
+   ```
+   Sinh mật khẩu DB và 2 JWT secret riêng biệt (`openssl rand -hex 32`).
+2. Khởi chạy **PostgreSQL 18 + Backend API** *(chỉ bind API vào `127.0.0.1:3000`, Postgres nằm kín trong Docker network nội bộ)*:
+   ```bash
+   docker compose -f docker-compose.prod.yml up -d --build
+   ```
+   - Nếu máy chủ chưa có Nginx/Cloudflare Tunnel, bật luôn Caddy HTTPS tự động:
+     ```bash
+     docker compose -f docker-compose.prod.yml --profile caddy up -d --build
+     ```
+3. Kiểm tra `GET /health` trả HTTP `200`, sau đó trỏ `VITE_API_URL` bên frontend về domain HTTPS mới.
+
+---
+
 ## Kiểm định chất lượng
 
 ```bash
