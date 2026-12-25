@@ -1,23 +1,35 @@
 import {
   API_PATHS,
+  type AdminFeedbackItem,
+  type AdminOverviewResponse,
+  type AdminUserSummary,
   type AuthResponse,
+  type BroadcastAnnouncementDto,
+  type BroadcastAnnouncementResponse,
   type Budget,
   type BudgetPeriod,
   type BudgetPeriodSummaryResponse,
   type BudgetPeriodWeeklyAnalyticsResponse,
+  type BulkUpdateFeedbackStatusDto,
+  type BulkUpdateFeedbackStatusResponse,
   type Category,
   type ChangePasswordDto,
   type CreateBudgetPeriodDto,
   type CreateCategoryDto,
+  type CreateFeedbackDto,
+  type CreateFeedbackResponse,
   type CreateRecurringTransactionDto,
   type CreateSavingsGoalDto,
   type CreateTransactionDto,
+  type Feedback,
   type ForgotPasswordDto,
   type ForgotPasswordResponse,
   type LoginDto,
   type Notification,
   type PaginatedNotificationsResponse,
   type PaginatedResponse,
+  type QueryAdminFeedbackDto,
+  type QueryAdminUsersDto,
   type QueryNotificationsDto,
   type QueryTransactionsDto,
   type RecurringTransaction,
@@ -30,6 +42,7 @@ import {
   type UpdateBudgetDto,
   type UpdateBudgetPeriodDto,
   type UpdateCategoryDto,
+  type UpdateFeedbackStatusDto,
   type UpdateRecurringTransactionDto,
   type UpdateSavingsGoalDto,
   type UpdateTransactionDto,
@@ -294,6 +307,84 @@ export const notificationsApi = {
   },
   async markAllRead(): Promise<{ success: boolean }> {
     const { data } = await apiClient.patch<{ success: boolean }>(API_PATHS.NOTIFICATIONS.READ_ALL);
+    return data;
+  },
+};
+
+export const feedbackApi = {
+  async create(dto: CreateFeedbackDto): Promise<CreateFeedbackResponse> {
+    const { data } = await apiClient.post<CreateFeedbackResponse>(API_PATHS.FEEDBACK.BASE, dto);
+    return data;
+  },
+  async listMine(query: { page?: number; limit?: number } = {}): Promise<PaginatedResponse<Feedback>> {
+    const { data } = await apiClient.get<PaginatedResponse<Feedback>>(API_PATHS.FEEDBACK.MINE, {
+      params: { page: query.page ?? 1, limit: query.limit ?? 10 },
+    });
+    return data;
+  },
+};
+
+export const adminApi = {
+  async getOverview(): Promise<AdminOverviewResponse> {
+    const { data } = await apiClient.get<AdminOverviewResponse>(API_PATHS.ADMIN.OVERVIEW);
+    return data;
+  },
+  async listUsers(query: QueryAdminUsersDto = {}): Promise<PaginatedResponse<AdminUserSummary>> {
+    const params: Record<string, string | number> = {
+      page: query.page ?? 1,
+      limit: query.limit ?? 20,
+    };
+    if (query.search?.trim()) params.search = query.search.trim();
+    if (query.activity && query.activity !== 'all') params.activity = query.activity;
+    if (query.sort) params.sort = query.sort;
+    const { data } = await apiClient.get<PaginatedResponse<AdminUserSummary>>(
+      API_PATHS.ADMIN.USERS,
+      { params },
+    );
+    return data;
+  },
+  async listFeedback(
+    query: QueryAdminFeedbackDto = {},
+  ): Promise<PaginatedResponse<AdminFeedbackItem>> {
+    const params: Record<string, string | number> = {
+      page: query.page ?? 1,
+      limit: query.limit ?? 20,
+    };
+    if (query.search?.trim()) params.search = query.search.trim();
+    if (query.status) params.status = query.status;
+    if (query.category) params.category = query.category;
+    const { data } = await apiClient.get<PaginatedResponse<AdminFeedbackItem>>(
+      API_PATHS.ADMIN.FEEDBACK,
+      { params },
+    );
+    return data;
+  },
+  async updateFeedbackStatus(
+    id: string,
+    dto: UpdateFeedbackStatusDto,
+  ): Promise<AdminFeedbackItem> {
+    const { data } = await apiClient.patch<AdminFeedbackItem>(
+      API_PATHS.ADMIN.FEEDBACK_STATUS(id),
+      dto,
+    );
+    return data;
+  },
+  async bulkUpdateFeedbackStatus(
+    dto: BulkUpdateFeedbackStatusDto,
+  ): Promise<BulkUpdateFeedbackStatusResponse> {
+    const { data } = await apiClient.patch<BulkUpdateFeedbackStatusResponse>(
+      API_PATHS.ADMIN.FEEDBACK_BULK_STATUS,
+      dto,
+    );
+    return data;
+  },
+  async broadcastAnnouncement(
+    dto: BroadcastAnnouncementDto,
+  ): Promise<BroadcastAnnouncementResponse> {
+    const { data } = await apiClient.post<BroadcastAnnouncementResponse>(
+      API_PATHS.ADMIN.BROADCAST_ANNOUNCEMENT,
+      dto,
+    );
     return data;
   },
 };

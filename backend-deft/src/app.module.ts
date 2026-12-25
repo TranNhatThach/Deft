@@ -13,6 +13,8 @@ import { TransactionsModule } from './transactions/transactions.module';
 import { NotificationsModule } from './notifications/notifications.module';
 import { SavingsGoalsModule } from './savings-goals/savings-goals.module';
 import { RecurringTransactionsModule } from './recurring-transactions/recurring-transactions.module';
+import { FeedbackModule } from './feedback/feedback.module';
+import { AdminModule } from './admin/admin.module';
 import { JwtAuthGuard } from './common/guards/jwt-auth.guard';
 import { PrivateCacheInterceptor } from './common/interceptors/private-cache.interceptor';
 import { SecurityHeadersMiddleware } from './common/middleware/security-headers.middleware';
@@ -45,6 +47,8 @@ import { validateEnv } from './config/env.validation';
     NotificationsModule,
     SavingsGoalsModule,
     RecurringTransactionsModule,
+    FeedbackModule,
+    AdminModule,
   ],
   providers: [
     {

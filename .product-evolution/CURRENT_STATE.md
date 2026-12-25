@@ -1,6 +1,6 @@
 <!-- product-evolution-memory -->
-- **Last Updated:** 2026-12-23
-- **Commit / Ref:** 4755671 (+ uncommitted AuthPage redesign, EVO-009, beta-metrics.sql)
+- **Last Updated:** 2026-12-25
+- **Commit / Ref:** 6d04a7e (+ uncommitted FeedbackModule / FeedbackModal slice)
 - **Status:** Active
 - **Confidence:** High
 - **Confirmed By:** Unconfirmed (Agent Discovery + Fresh Automated Runs)
@@ -29,7 +29,8 @@
 ## Baseline Verification Snapshot
 | Check | Command | Exit Code / Status | Date |
 | :--- | :--- | :--- | :--- |
-| Backend Lint / Test / Build (post-EVO-009) | `cd backend-deft; npm run lint; npm test -- --no-cache; npm run build` | `PASS (0)` — `13/13 suites, 90/90 tests` | `2026-12-23` |
-| Web Lint / Test / Build (post-EVO-009 + Auth redesign) | `cd web-deft; npm run lint; npm test; npm run build` | `PASS (0)` — `11/11 files, 45/45 tests` | `2026-12-23` |
-| Mobile Lint / Test | `cd mobile-deft; npm run lint; npm test` | `PASS (0)` — `9/9 suites, 27/27 tests` | `2026-12-23` |
+| In-App Feedback & Beta Bug Reports (`feedbacks`) | `Implemented but Incomplete` | Contract + Prisma/SQL (`34A862B5...`) + `FeedbackModule` + Web `FeedbackModal` + `170/170` tests PASS; pending SQL migration on live Railway Postgres, `FEEDBACK_NOTIFY_EMAIL` env, and Mobile UI button `[FACT]` |
+| Backend Lint / Test / Build (post-Feedback) | `cd backend-deft; npm run lint; npm test -- --no-cache; npm run build` | `PASS (0)` — `14/14 suites, 94/94 tests` | `2026-12-25` |
+| Web Lint / Test / Build (post-Feedback) | `cd web-deft; npm run lint; npm test; npm run build` | `PASS (0)` — `12/12 files, 49/49 tests` | `2026-12-25` |
+| Mobile Lint / Test | `cd mobile-deft; npm run lint; npm test` | `PASS (0)` — `9/9 suites, 27/27 tests` | `2026-12-25` |
 | Live Browser Visual QA (`web-deft`) | Not executed in headless L2 cycle | `UNVERIFIED` (manual/browser visual check recommended) | `2026-12-22` |

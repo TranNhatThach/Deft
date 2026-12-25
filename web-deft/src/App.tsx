@@ -30,6 +30,9 @@ const NotificationsPage = lazy(() =>
 const SettingsPage = lazy(() =>
   import('@/pages/SettingsPage').then((m) => ({ default: m.SettingsPage })),
 );
+const AdminPage = lazy(() =>
+  import('@/pages/AdminPage').then((m) => ({ default: m.AdminPage })),
+);
 
 const PageFallback: React.FC = () => (
   <div className="space-y-4">
@@ -133,6 +136,14 @@ export const App: React.FC = () => (
                     element={
                       <ProtectedLayout>
                         <SettingsPage />
+                      </ProtectedLayout>
+                    }
+                  />
+                  <Route
+                    path="/admin"
+                    element={
+                      <ProtectedLayout>
+                        <AdminPage />
                       </ProtectedLayout>
                     }
                   />

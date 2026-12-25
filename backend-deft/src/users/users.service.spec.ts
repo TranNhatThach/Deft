@@ -1,4 +1,5 @@
 import { Test, TestingModule } from '@nestjs/testing';
+import { ConfigService } from '@nestjs/config';
 import { NotFoundException } from '@nestjs/common';
 import { validate } from 'class-validator';
 import { plainToInstance } from 'class-transformer';
@@ -39,11 +40,16 @@ describe('UsersService', () => {
       recurringTransaction: { deleteMany: jest.fn(), findMany: jest.fn().mockResolvedValue([]) },
       passwordResetToken: { deleteMany: jest.fn() },
       notification: { deleteMany: jest.fn(), findMany: jest.fn().mockResolvedValue([]) },
+      feedback: { deleteMany: jest.fn(), findMany: jest.fn().mockResolvedValue([]) },
       refreshToken: { deleteMany: jest.fn() },
     };
 
     const module: TestingModule = await Test.createTestingModule({
-      providers: [UsersService, { provide: PrismaService, useValue: prismaMock }],
+      providers: [
+        UsersService,
+        { provide: PrismaService, useValue: prismaMock },
+        { provide: ConfigService, useValue: { get: jest.fn(() => 'admin@deft.app') } },
+      ],
     }).compile();
     service = module.get<UsersService>(UsersService);
   });
@@ -54,6 +60,13 @@ describe('UsersService', () => {
     expect(res.notifications_enabled).toBe(true);
     expect(res.privacy_policy_version).toBe('2026-12-01');
     expect(res.consent_accepted_at).toBe('2026-12-01T00:00:00.000Z');
+    expect(res.is_admin).toBe(false);
+  });
+
+  it('sets is_admin=true when user email matches ADMIN_EMAILS allowlist', async () => {
+    prismaMock.user.findUnique.mockResolvedValue({ ...sampleUser, email: 'Admin@Deft.App' });
+    const res = await service.getMe('u-1');
+    expect(res.is_admin).toBe(true);
   });
 
   it('throws NotFoundException on missing user for getMe, deleteMe, exportMe', async () => {
@@ -82,6 +95,7 @@ describe('UsersService', () => {
     prismaMock.category.deleteMany.mockImplementation(async () => order.push('category'));
     prismaMock.savingsGoal.deleteMany.mockImplementation(async () => order.push('goal'));
     prismaMock.notification.deleteMany.mockImplementation(async () => order.push('notif'));
+    prismaMock.feedback.deleteMany.mockImplementation(async () => order.push('feedback'));
     prismaMock.refreshToken.deleteMany.mockImplementation(async () => order.push('token'));
     prismaMock.user.delete.mockImplementation(async () => order.push('user'));
 
@@ -98,6 +112,7 @@ describe('UsersService', () => {
     expect((exported as any).refresh_tokens).toBeUndefined();
     expect(exported.savings_goals).toEqual([]);
     expect(exported.recurring_transactions).toEqual([]);
+    expect(exported.feedbacks).toEqual([]);
   });
 
   it('merges ui_preferences on updateMe and rejects invalid reminderTime', async () => {

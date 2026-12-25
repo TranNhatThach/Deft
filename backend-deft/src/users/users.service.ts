@@ -1,8 +1,10 @@
 import { Injectable, NotFoundException } from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
 import { Prisma } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
 import { UpdateUserDto } from './dto/update-user.dto';
 import { formatDateOnly } from '../common/utils/date.util';
+import { isAdminEmail } from '../admin/admin.util';
 
 const SAFE_USER_SELECT = {
   id: true,
@@ -19,7 +21,10 @@ const SAFE_USER_SELECT = {
 
 @Injectable()
 export class UsersService {
-  constructor(private prisma: PrismaService) {}
+  constructor(
+    private prisma: PrismaService,
+    private configService: ConfigService,
+  ) {}
 
   private serializeUser(user: {
     id: string;
@@ -35,6 +40,7 @@ export class UsersService {
   }) {
     return {
       ...user,
+      is_admin: isAdminEmail(user.email, this.configService),
       ui_preferences: user.ui_preferences ?? null,
       consent_accepted_at: user.consent_accepted_at ? user.consent_accepted_at.toISOString() : null,
       created_at: user.created_at.toISOString(),
@@ -109,6 +115,7 @@ export class UsersService {
       await tx.category.deleteMany({ where: { user_id: userId } });
       await tx.savingsGoal.deleteMany({ where: { user_id: userId } });
       await tx.notification.deleteMany({ where: { user_id: userId } });
+      await tx.feedback.deleteMany({ where: { user_id: userId } });
       await tx.passwordResetToken.deleteMany({ where: { user_id: userId } });
       await tx.refreshToken.deleteMany({ where: { user_id: userId } });
       await tx.user.delete({ where: { id: userId } });
@@ -125,7 +132,7 @@ export class UsersService {
       throw new NotFoundException('Người dùng không tồn tại');
     }
 
-    const [categories, budgetPeriods, budgets, transactions, recurringTransactions, savingsGoals, notifications] =
+    const [categories, budgetPeriods, budgets, transactions, recurringTransactions, savingsGoals, notifications, feedbacks] =
       await Promise.all([
         this.prisma.category.findMany({ where: { user_id: userId }, orderBy: { created_at: 'asc' } }),
         this.prisma.budgetPeriod.findMany({ where: { user_id: userId }, orderBy: { start_date: 'desc' } }),
@@ -143,6 +150,7 @@ export class UsersService {
         }),
         this.prisma.savingsGoal.findMany({ where: { user_id: userId }, orderBy: { created_at: 'asc' } }),
         this.prisma.notification.findMany({ where: { user_id: userId }, orderBy: { created_at: 'desc' } }),
+        this.prisma.feedback.findMany({ where: { user_id: userId }, orderBy: { created_at: 'desc' } }),
       ]);
 
     return {
@@ -206,6 +214,11 @@ export class UsersService {
       notifications: notifications.map((n) => ({
         ...n,
         created_at: n.created_at.toISOString(),
+      })),
+      feedbacks: feedbacks.map((f) => ({
+        ...f,
+        created_at: f.created_at.toISOString(),
+        updated_at: f.updated_at.toISOString(),
       })),
     };
   }

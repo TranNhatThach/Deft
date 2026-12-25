@@ -43,6 +43,24 @@ enum NotificationType {
   @@map("notification_type")
 }
 
+enum FeedbackCategory {
+  bug
+  ux
+  feature
+  other
+
+  @@map("feedback_category")
+}
+
+enum FeedbackStatus {
+  open
+  triaged
+  resolved
+  dismissed
+
+  @@map("feedback_status")
+}
+
 model User {
   id                     String    @id @default(uuid()) @db.Uuid
   email                  String    @unique @db.VarChar(255)
@@ -64,6 +82,7 @@ model User {
   recurring_transactions RecurringTransaction[]
   savings_goals          SavingsGoal[]
   notifications          Notification[]
+  feedbacks              Feedback[]
 
   @@map("users")
 }
@@ -241,4 +260,22 @@ model AlertLog {
 
   @@unique([budget_period_id, category_id, threshold])
   @@map("alert_logs")
+}
+
+model Feedback {
+  id           String           @id @default(uuid()) @db.Uuid
+  user_id      String           @db.Uuid
+  category     FeedbackCategory
+  message      String           @db.VarChar(2000)
+  page_path    String?          @db.VarChar(200)
+  app_platform String           @default("web") @db.VarChar(20)
+  status       FeedbackStatus   @default(open)
+  created_at   DateTime         @default(now()) @db.Timestamptz
+  updated_at   DateTime         @updatedAt @db.Timestamptz
+
+  user User @relation(fields: [user_id], references: [id], onDelete: Cascade)
+
+  @@index([user_id, created_at])
+  @@index([status, created_at])
+  @@map("feedbacks")
 }

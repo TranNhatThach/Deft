@@ -40,6 +40,7 @@ export interface User {
   display_name: string;
   currency: string;
   notifications_enabled?: boolean;
+  is_admin?: boolean;
   ui_preferences?: UserUiPreferences | null;
   consent_accepted_at?: string | null;
   privacy_policy_version?: string | null;
@@ -263,6 +264,7 @@ export interface UserDataExportResponse {
   recurring_transactions?: RecurringTransaction[];
   savings_goals: SavingsGoal[];
   notifications: Notification[];
+  feedbacks?: Feedback[];
 }
 
 // Categories
@@ -546,7 +548,176 @@ export const API_PATHS = {
     READ: (id: string) => `/notifications/${id}/read`,
     READ_ALL: '/notifications/read-all',
   },
+  FEEDBACK: {
+    BASE: '/feedback',
+    MINE: '/feedback/mine',
+  },
+  ADMIN: {
+    OVERVIEW: '/admin/overview',
+    USERS: '/admin/users',
+    FEEDBACK: '/admin/feedback',
+    FEEDBACK_BULK_STATUS: '/admin/feedback/bulk-status',
+    FEEDBACK_STATUS: (id: string) => `/admin/feedback/${id}/status`,
+    BROADCAST_ANNOUNCEMENT: '/admin/announcements/broadcast',
+  },
 } as const;
+
+export type FeedbackCategory = 'bug' | 'ux' | 'feature' | 'other';
+export type FeedbackStatus = 'open' | 'triaged' | 'resolved' | 'dismissed';
+export type FeedbackPlatform = 'web' | 'mobile' | 'mobile-web';
+
+export interface Feedback {
+  id: string;
+  user_id: string;
+  category: FeedbackCategory;
+  message: string;
+  page_path?: string | null;
+  app_platform: FeedbackPlatform;
+  status: FeedbackStatus;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface CreateFeedbackDto {
+  category: FeedbackCategory;
+  message: string;
+  page_path?: string | null;
+  app_platform?: FeedbackPlatform;
+}
+
+export interface CreateFeedbackResponse {
+  feedback: Feedback;
+  notified: boolean;
+}
+
+// Admin Operations (Privacy-minimized — zero raw financial amounts/notes/receipts)
+export interface AdminSignupDayPoint {
+  date: string; // YYYY-MM-DD
+  count: number;
+}
+
+export interface AdminActivityDayPoint {
+  date: string; // YYYY-MM-DD
+  signups: number;
+  transactions: number;
+}
+
+export interface AdminOverviewResponse {
+  totals: {
+    users: number;
+    new_users_7d: number;
+    active_users_7d: number;
+    transactions: number;
+    budget_periods: number;
+    savings_goals: number;
+    recurring_transactions: number;
+    feedback_total: number;
+    feedback_open: number;
+    feedback_open_bugs: number;
+    feedback_triaged: number;
+    feedback_resolved: number;
+    feedback_dismissed: number;
+  };
+  adoption: {
+    users_with_period: number;
+    users_with_transaction: number;
+    users_with_goal: number;
+    users_with_recurring: number;
+    users_with_notifications: number;
+  };
+  feedback_by_category: {
+    bug: number;
+    ux: number;
+    feature: number;
+    other: number;
+  };
+  theme_distribution: Array<{
+    pack_id: string;
+    count: number;
+  }>;
+  mode_distribution: {
+    light: number;
+    dark: number;
+    unset: number;
+  };
+  runtime: {
+    environment: string;
+    db_latency_ms: number;
+    mail_configured: boolean;
+    feedback_notify_configured: boolean;
+    turnstile_configured: boolean;
+    admin_count: number;
+  };
+  signups_last_7_days: AdminSignupDayPoint[];
+  activity_last_14_days: AdminActivityDayPoint[];
+}
+
+export interface AdminUserSummary {
+  id: string;
+  display_name: string;
+  masked_email: string;
+  currency: string;
+  notifications_enabled: boolean;
+  last_active_at: string | null;
+  created_at: string;
+  counts: {
+    transactions: number;
+    budget_periods: number;
+    savings_goals: number;
+    recurring_transactions: number;
+    feedbacks: number;
+  };
+}
+
+export interface AdminFeedbackItem extends Feedback {
+  reporter: {
+    display_name: string;
+    masked_email: string;
+  } | null;
+}
+
+export interface QueryAdminUsersDto {
+  search?: string;
+  activity?: 'all' | 'active_7d' | 'inactive';
+  sort?: 'newest' | 'most_transactions';
+  page?: number;
+  limit?: number;
+}
+
+export interface QueryAdminFeedbackDto {
+  search?: string;
+  status?: FeedbackStatus;
+  category?: FeedbackCategory;
+  page?: number;
+  limit?: number;
+}
+
+export interface UpdateFeedbackStatusDto {
+  status: FeedbackStatus;
+}
+
+export interface BulkUpdateFeedbackStatusDto {
+  ids: string[];
+  status: FeedbackStatus;
+}
+
+export interface BulkUpdateFeedbackStatusResponse {
+  updated_count: number;
+  status: FeedbackStatus;
+}
+
+export type AdminBroadcastAudience = 'all' | 'active_7d' | 'notifications_on';
+
+export interface BroadcastAnnouncementDto {
+  title: string;
+  message: string;
+  audience: AdminBroadcastAudience;
+}
+
+export interface BroadcastAnnouncementResponse {
+  sent_count: number;
+  audience: AdminBroadcastAudience;
+}
 
 // ==========================================
 // 5. Threshold & Design Constants

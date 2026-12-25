@@ -1,0 +1,495 @@
+import { Injectable, Logger, NotFoundException } from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
+import { PrismaService } from '../prisma/prisma.service';
+import { maskEmail, parseAdminEmails } from './admin.util';
+import { BroadcastAnnouncementDto } from './dto/broadcast-announcement.dto';
+import { BulkUpdateFeedbackStatusDto } from './dto/bulk-update-feedback-status.dto';
+import { QueryAdminFeedbackDto } from './dto/query-admin-feedback.dto';
+import { QueryAdminUsersDto } from './dto/query-admin-users.dto';
+import { UpdateFeedbackStatusDto } from './dto/update-feedback-status.dto';
+
+function toDateKey(date: Date): string {
+  return date.toISOString().slice(0, 10);
+}
+
+function isConfigured(configService: ConfigService, key: string): boolean {
+  const val = configService.get<string>(key);
+  return typeof val === 'string' && val.trim().length > 0;
+}
+
+@Injectable()
+export class AdminService {
+  private readonly logger = new Logger(AdminService.name);
+
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly configService: ConfigService,
+  ) {}
+
+  private logAudit(action: string, actorId: string, details: Record<string, unknown>) {
+    this.logger.log(
+      JSON.stringify({
+        audit: true,
+        action,
+        actor_id: actorId,
+        ...details,
+        timestamp: new Date().toISOString(),
+      }),
+    );
+  }
+
+  async getOverview() {
+    const startedAt = Date.now();
+    const now = new Date();
+    const sevenDaysAgo = new Date(now);
+    sevenDaysAgo.setUTCHours(0, 0, 0, 0);
+    sevenDaysAgo.setUTCDate(sevenDaysAgo.getUTCDate() - 6);
+
+    const fourteenDaysAgo = new Date(now);
+    fourteenDaysAgo.setUTCHours(0, 0, 0, 0);
+    fourteenDaysAgo.setUTCDate(fourteenDaysAgo.getUTCDate() - 13);
+
+    const [
+      usersCount,
+      transactionsCount,
+      budgetPeriodsCount,
+      savingsGoalsCount,
+      recurringCount,
+      notifOnCount,
+      activeUsersRaw,
+      usersWithPeriodRaw,
+      usersWithTxRaw,
+      usersWithGoalRaw,
+      usersWithRecurringRaw,
+      feedbackGroups,
+      feedbackCategoryGroups,
+      openBugsCount,
+      recentSignups,
+      recentTxDates,
+      userPrefsList,
+    ] = await Promise.all([
+      this.prisma.user.count(),
+      this.prisma.transaction.count(),
+      this.prisma.budgetPeriod.count(),
+      this.prisma.savingsGoal.count(),
+      this.prisma.recurringTransaction.count(),
+      this.prisma.user.count({ where: { notifications_enabled: true } }),
+      this.prisma.transaction.findMany({
+        where: { created_at: { gte: sevenDaysAgo } },
+        distinct: ['user_id'],
+        select: { user_id: true },
+      }),
+      this.prisma.budgetPeriod.findMany({ distinct: ['user_id'], select: { user_id: true } }),
+      this.prisma.transaction.findMany({ distinct: ['user_id'], select: { user_id: true } }),
+      this.prisma.savingsGoal.findMany({ distinct: ['user_id'], select: { user_id: true } }),
+      this.prisma.recurringTransaction.findMany({ distinct: ['user_id'], select: { user_id: true } }),
+      this.prisma.feedback.groupBy({ by: ['status'], _count: { _all: true } }),
+      this.prisma.feedback.groupBy({ by: ['category'], _count: { _all: true } }),
+      this.prisma.feedback.count({ where: { status: 'open', category: 'bug' } }),
+      this.prisma.user.findMany({
+        where: { created_at: { gte: fourteenDaysAgo } },
+        select: { created_at: true },
+      }),
+      this.prisma.transaction.findMany({
+        where: { created_at: { gte: fourteenDaysAgo } },
+        select: { created_at: true },
+      }),
+      this.prisma.user.findMany({
+        select: { ui_preferences: true },
+      }),
+    ]);
+
+    const dbLatencyMs = Math.max(0, Date.now() - startedAt);
+
+    const statusCounts: Record<'open' | 'triaged' | 'resolved' | 'dismissed', number> = {
+      open: 0,
+      triaged: 0,
+      resolved: 0,
+      dismissed: 0,
+    };
+    let feedbackTotal = 0;
+    for (const group of feedbackGroups) {
+      const count = group._count._all;
+      feedbackTotal += count;
+      if (group.status in statusCounts) {
+        statusCounts[group.status] = count;
+      }
+    }
+
+    const categoryCounts: Record<'bug' | 'ux' | 'feature' | 'other', number> = {
+      bug: 0,
+      ux: 0,
+      feature: 0,
+      other: 0,
+    };
+    for (const group of feedbackCategoryGroups) {
+      if (group.category in categoryCounts) {
+        categoryCounts[group.category] = group._count._all;
+      }
+    }
+
+    const themeMap = new Map<string, number>();
+    const modeCounts = { light: 0, dark: 0, unset: 0 };
+    for (const row of userPrefsList) {
+      const prefs =
+        row.ui_preferences && typeof row.ui_preferences === 'object' && !Array.isArray(row.ui_preferences)
+          ? (row.ui_preferences as Record<string, unknown>)
+          : null;
+      const rawPack = typeof prefs?.packSelection === 'string' ? prefs.packSelection.trim() : '';
+      const packKey = rawPack.length > 0 ? rawPack.slice(0, 48) : 'default';
+      themeMap.set(packKey, (themeMap.get(packKey) ?? 0) + 1);
+
+      if (prefs?.theme === 'dark') {
+        modeCounts.dark += 1;
+      } else if (prefs?.theme === 'light') {
+        modeCounts.light += 1;
+      } else {
+        modeCounts.unset += 1;
+      }
+    }
+
+    const themeDistribution = Array.from(themeMap.entries())
+      .map(([pack_id, count]) => ({ pack_id, count }))
+      .sort((a, b) => b.count - a.count)
+      .slice(0, 10);
+
+    const days14: string[] = [];
+    const signupsByDay = new Map<string, number>();
+    const txByDay = new Map<string, number>();
+    for (let i = 0; i < 14; i += 1) {
+      const d = new Date(fourteenDaysAgo);
+      d.setUTCDate(fourteenDaysAgo.getUTCDate() + i);
+      const key = toDateKey(d);
+      days14.push(key);
+      signupsByDay.set(key, 0);
+      txByDay.set(key, 0);
+    }
+
+    let newUsers7d = 0;
+    const sevenDaysKey = toDateKey(sevenDaysAgo);
+    for (const row of recentSignups) {
+      const key = toDateKey(row.created_at);
+      if (signupsByDay.has(key)) {
+        signupsByDay.set(key, (signupsByDay.get(key) ?? 0) + 1);
+      }
+      if (key >= sevenDaysKey) {
+        newUsers7d += 1;
+      }
+    }
+    for (const row of recentTxDates) {
+      const key = toDateKey(row.created_at);
+      if (txByDay.has(key)) {
+        txByDay.set(key, (txByDay.get(key) ?? 0) + 1);
+      }
+    }
+
+    const days7 = days14.slice(-7);
+    const adminCount = parseAdminEmails(this.configService.get<string>('ADMIN_EMAILS')).size;
+
+    return {
+      totals: {
+        users: usersCount,
+        new_users_7d: newUsers7d,
+        active_users_7d: activeUsersRaw.length,
+        transactions: transactionsCount,
+        budget_periods: budgetPeriodsCount,
+        savings_goals: savingsGoalsCount,
+        recurring_transactions: recurringCount,
+        feedback_total: feedbackTotal,
+        feedback_open: statusCounts.open,
+        feedback_open_bugs: openBugsCount,
+        feedback_triaged: statusCounts.triaged,
+        feedback_resolved: statusCounts.resolved,
+        feedback_dismissed: statusCounts.dismissed,
+      },
+      adoption: {
+        users_with_period: usersWithPeriodRaw.length,
+        users_with_transaction: usersWithTxRaw.length,
+        users_with_goal: usersWithGoalRaw.length,
+        users_with_recurring: usersWithRecurringRaw.length,
+        users_with_notifications: notifOnCount,
+      },
+      feedback_by_category: categoryCounts,
+      theme_distribution: themeDistribution,
+      mode_distribution: modeCounts,
+      runtime: {
+        environment: String(this.configService.get<string>('NODE_ENV') || 'development'),
+        db_latency_ms: dbLatencyMs,
+        mail_configured: isConfigured(this.configService, 'RESEND_API_KEY'),
+        feedback_notify_configured: isConfigured(this.configService, 'FEEDBACK_NOTIFY_EMAIL'),
+        turnstile_configured: isConfigured(this.configService, 'TURNSTILE_SECRET_KEY'),
+        admin_count: adminCount,
+      },
+      signups_last_7_days: days7.map((date) => ({
+        date,
+        count: signupsByDay.get(date) ?? 0,
+      })),
+      activity_last_14_days: days14.map((date) => ({
+        date,
+        signups: signupsByDay.get(date) ?? 0,
+        transactions: txByDay.get(date) ?? 0,
+      })),
+    };
+  }
+
+  async listUsers(query: QueryAdminUsersDto) {
+    const page = query.page || 1;
+    const limit = Math.min(query.limit || 20, 50);
+    const skip = (page - 1) * limit;
+    const search = query.search?.trim();
+
+    const sevenDaysAgo = new Date();
+    sevenDaysAgo.setUTCHours(0, 0, 0, 0);
+    sevenDaysAgo.setUTCDate(sevenDaysAgo.getUTCDate() - 6);
+
+    const where: Record<string, unknown> = {};
+    if (search) {
+      where.display_name = { contains: search, mode: 'insensitive' as const };
+    }
+    if (query.activity === 'active_7d') {
+      where.transactions = { some: { created_at: { gte: sevenDaysAgo } } };
+    } else if (query.activity === 'inactive') {
+      where.transactions = { none: { created_at: { gte: sevenDaysAgo } } };
+    }
+
+    const orderBy =
+      query.sort === 'most_transactions'
+        ? { transactions: { _count: 'desc' as const } }
+        : { created_at: 'desc' as const };
+
+    const [users, total] = await Promise.all([
+      this.prisma.user.findMany({
+        where,
+        orderBy,
+        skip,
+        take: limit,
+        select: {
+          id: true,
+          email: true,
+          display_name: true,
+          currency: true,
+          notifications_enabled: true,
+          created_at: true,
+          _count: {
+            select: {
+              transactions: true,
+              budget_periods: true,
+              savings_goals: true,
+              recurring_transactions: true,
+              feedbacks: true,
+            },
+          },
+          transactions: {
+            orderBy: { created_at: 'desc' },
+            take: 1,
+            select: { created_at: true },
+          },
+        },
+      }),
+      this.prisma.user.count({ where }),
+    ]);
+
+    return {
+      data: users.map((u) => ({
+        id: u.id,
+        display_name: u.display_name,
+        masked_email: maskEmail(u.email),
+        currency: u.currency,
+        notifications_enabled: u.notifications_enabled,
+        last_active_at: u.transactions[0]?.created_at
+          ? u.transactions[0].created_at.toISOString()
+          : null,
+        created_at: u.created_at.toISOString(),
+        counts: {
+          transactions: u._count.transactions,
+          budget_periods: u._count.budget_periods,
+          savings_goals: u._count.savings_goals,
+          recurring_transactions: u._count.recurring_transactions,
+          feedbacks: u._count.feedbacks,
+        },
+      })),
+      total,
+      page,
+      limit,
+      totalPages: Math.ceil(total / limit),
+    };
+  }
+
+  async listFeedback(query: QueryAdminFeedbackDto) {
+    const page = query.page || 1;
+    const limit = Math.min(query.limit || 20, 50);
+    const skip = (page - 1) * limit;
+    const search = query.search?.trim();
+
+    const where = {
+      ...(query.status ? { status: query.status } : {}),
+      ...(query.category ? { category: query.category } : {}),
+      ...(search
+        ? {
+            OR: [
+              { message: { contains: search, mode: 'insensitive' as const } },
+              { page_path: { contains: search, mode: 'insensitive' as const } },
+            ],
+          }
+        : {}),
+    };
+
+    const [items, total] = await Promise.all([
+      this.prisma.feedback.findMany({
+        where,
+        orderBy: { created_at: 'desc' },
+        skip,
+        take: limit,
+        include: {
+          user: {
+            select: {
+              display_name: true,
+              email: true,
+            },
+          },
+        },
+      }),
+      this.prisma.feedback.count({ where }),
+    ]);
+
+    return {
+      data: items.map((item) => ({
+        id: item.id,
+        user_id: item.user_id,
+        category: item.category,
+        message: item.message,
+        page_path: item.page_path,
+        app_platform: item.app_platform,
+        status: item.status,
+        created_at: item.created_at.toISOString(),
+        updated_at: item.updated_at.toISOString(),
+        reporter: item.user
+          ? {
+              display_name: item.user.display_name,
+              masked_email: maskEmail(item.user.email),
+            }
+          : null,
+      })),
+      total,
+      page,
+      limit,
+      totalPages: Math.ceil(total / limit),
+    };
+  }
+
+  async updateFeedbackStatus(actorId: string, id: string, dto: UpdateFeedbackStatusDto) {
+    const existing = await this.prisma.feedback.findUnique({
+      where: { id },
+      select: { id: true, status: true },
+    });
+    if (!existing) {
+      throw new NotFoundException('Không tìm thấy góp ý');
+    }
+
+    const updated = await this.prisma.feedback.update({
+      where: { id },
+      data: { status: dto.status },
+      include: {
+        user: {
+          select: {
+            display_name: true,
+            email: true,
+          },
+        },
+      },
+    });
+
+    this.logAudit('feedback.status_update', actorId, {
+      target_id: id,
+      from_status: existing.status,
+      to_status: dto.status,
+    });
+
+    return {
+      id: updated.id,
+      user_id: updated.user_id,
+      category: updated.category,
+      message: updated.message,
+      page_path: updated.page_path,
+      app_platform: updated.app_platform,
+      status: updated.status,
+      created_at: updated.created_at.toISOString(),
+      updated_at: updated.updated_at.toISOString(),
+      reporter: updated.user
+        ? {
+            display_name: updated.user.display_name,
+            masked_email: maskEmail(updated.user.email),
+          }
+        : null,
+    };
+  }
+
+  async bulkUpdateFeedbackStatus(actorId: string, dto: BulkUpdateFeedbackStatusDto) {
+    const uniqueIds = Array.from(new Set(dto.ids));
+    const result = await this.prisma.feedback.updateMany({
+      where: { id: { in: uniqueIds } },
+      data: { status: dto.status },
+    });
+
+    this.logAudit('feedback.bulk_status_update', actorId, {
+      target_count: result.count,
+      target_ids: uniqueIds,
+      to_status: dto.status,
+    });
+
+    return {
+      updated_count: result.count,
+      status: dto.status,
+    };
+  }
+
+  async broadcastAnnouncement(actorId: string, dto: BroadcastAnnouncementDto) {
+    const title = dto.title.trim();
+    const message = dto.message.trim();
+
+    const sevenDaysAgo = new Date();
+    sevenDaysAgo.setUTCHours(0, 0, 0, 0);
+    sevenDaysAgo.setUTCDate(sevenDaysAgo.getUTCDate() - 6);
+
+    const where =
+      dto.audience === 'active_7d'
+        ? { transactions: { some: { created_at: { gte: sevenDaysAgo } } } }
+        : dto.audience === 'notifications_on'
+          ? { notifications_enabled: true }
+          : {};
+
+    const recipients = await this.prisma.user.findMany({
+      where,
+      select: { id: true },
+    });
+
+    if (recipients.length === 0) {
+      return { sent_count: 0, audience: dto.audience };
+    }
+
+    const result = await this.prisma.notification.createMany({
+      data: recipients.map((r) => ({
+        user_id: r.id,
+        type: 'period_reminder' as const,
+        title,
+        message,
+        is_read: false,
+        metadata: {
+          source: 'admin_broadcast',
+          audience: dto.audience,
+        },
+      })),
+    });
+
+    this.logAudit('announcement.broadcast', actorId, {
+      audience: dto.audience,
+      sent_count: result.count,
+      title,
+    });
+
+    return {
+      sent_count: result.count,
+      audience: dto.audience,
+    };
+  }
+}

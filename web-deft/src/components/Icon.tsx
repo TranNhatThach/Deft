@@ -55,6 +55,7 @@ import {
   LogOut,
   Mail,
   Menu,
+  MessageSquarePlus,
   Moon,
   MoreHorizontal,
   OctagonAlert,
@@ -86,6 +87,7 @@ import {
   TrendingUp,
   Upload,
   User,
+  Users,
   Utensils,
   Volume2,
   VolumeX,
@@ -200,6 +202,7 @@ export const ICON_REGISTRY: Record<string, React.ComponentType<LucideProps>> = {
   logOut: LogOut,
   mail: Mail,
   menu: Menu,
+  'message-square-plus': MessageSquarePlus,
   moon: Moon,
   sun: Sun,
   'panel-left-close': PanelLeftClose,
@@ -214,6 +217,7 @@ export const ICON_REGISTRY: Record<string, React.ComponentType<LucideProps>> = {
   'trash-2': Trash2,
   trash2: Trash2,
   user: User,
+  users: Users,
   x: X,
 };
 

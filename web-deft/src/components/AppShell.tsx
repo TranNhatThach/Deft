@@ -10,6 +10,7 @@ import { Icon } from './Icon';
 import { PeekDrawer } from './PeekDrawer';
 import { CommandPalette } from './CommandPalette';
 import { LegalModal } from './LegalModals';
+import { FeedbackModal } from './FeedbackModal';
 import { CookieNotice } from './CookieNotice';
 import { ThemeBackdrop } from './ThemeBackdrop';
 import { Button } from './ui/Button';
@@ -33,6 +34,7 @@ const ROUTE_TITLES: Record<string, string> = {
   '/goals': 'Mục tiêu',
   '/notifications': 'Hộp thư',
   '/settings': 'Hồ sơ & Cài đặt',
+  '/admin': 'Quản trị',
 };
 
 export const AppShell: React.FC<{ children: React.ReactNode }> = ({ children }) => {
@@ -53,6 +55,7 @@ export const AppShell: React.FC<{ children: React.ReactNode }> = ({ children }) 
   const navigate = useNavigate();
 
   const [collapsed, setCollapsed] = useState<boolean>(() => getStoredSidebarCollapsed());
+  const [feedbackOpen, setFeedbackOpen] = useState<boolean>(false);
 
   const toggleCollapsed = () => {
     setCollapsed((prev) => {
@@ -70,6 +73,7 @@ export const AppShell: React.FC<{ children: React.ReactNode }> = ({ children }) 
     { to: '/goals', label: 'Mục tiêu', icon: 'target' },
     { to: '/notifications', label: 'Hộp thư', icon: 'inbox', badge: unreadCount },
     { to: '/settings', label: 'Hồ sơ & Cài đặt', icon: 'settings' },
+    ...(user?.is_admin ? [{ to: '/admin', label: 'Quản trị', icon: 'shield-check' }] : []),
   ];
 
   const activePeriod = selectedPeriod ?? currentPeriod;
@@ -317,6 +321,17 @@ export const AppShell: React.FC<{ children: React.ReactNode }> = ({ children }) 
               <Icon name={theme === 'dark' ? 'sun' : 'moon'} size={16} />
             </button>
 
+            {/* Feedback / Bug Report Trigger */}
+            <button
+              type="button"
+              onClick={() => setFeedbackOpen(true)}
+              aria-label="Góp ý hoặc báo lỗi"
+              title="Góp ý / Báo lỗi"
+              className="flex h-9 w-9 items-center justify-center rounded-xl border border-hairline bg-surface text-ink-secondary transition-colors hover:border-brand-border hover:bg-brand-soft hover:text-brand-text"
+            >
+              <Icon name="message-square-plus" size={16} forceLucide />
+            </button>
+
             {/* Notifications Bell */}
             <button
               type="button"
@@ -454,6 +469,11 @@ export const AppShell: React.FC<{ children: React.ReactNode }> = ({ children }) 
         <VinylPlayerWidget />
       </Suspense>
       <LegalModal doc={legalDoc} onClose={closeLegalDoc} />
+      <FeedbackModal
+        open={feedbackOpen}
+        currentPath={location.pathname}
+        onClose={() => setFeedbackOpen(false)}
+      />
       <CookieNotice onOpenPrivacy={() => openLegalDoc('privacy')} />
     </div>
   );
