@@ -40,10 +40,14 @@ screenshots/
 *.webm
 *.tgz
 
-# Internal Notes, Audits & Agent Memory (kept locally, not pushed)
+# Internal Notes, Specs, Audits & Agent Tooling (kept locally, not pushed)
+AGENTS.md
+Deft_MVP_Spec.md
+Deft_UIUX_Spec.md
 SECURITY_AUDIT.md
 PRE_LAUNCH_CHECKLIST.md
 .product-evolution/
+.agents/
 
 # Build Outputs & Caches
 dist/
