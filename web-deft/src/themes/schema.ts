@@ -44,7 +44,7 @@ export type AmbientFxType = 'none' | 'snow' | 'petals' | 'sparkles' | 'bubbles';
 export type CelebrationFxType = 'none' | 'hearts' | 'snow' | 'petals' | 'confetti';
 
 // Phase 3: Expressive Illustrated Assets
-export type IconPackType = 'lucide' | 'cute-svg';
+export type IconPackType = 'lucide' | 'cute-svg' | 'duotone-soft';
 export type ProgressThumbType = 'none' | 'snowflake' | 'cat' | 'blossom' | 'leaf';
 export type MascotKey = 'none' | 'cat' | 'snowman' | 'blossom' | 'fox' | 'sprout';
 export type GoalArtStyle = 'bar' | 'jar' | 'plant' | 'snowman';

@@ -12,6 +12,7 @@ import {
 } from '@nestjs/common';
 import { Throttle } from '@nestjs/throttler';
 import { BudgetPeriodsService } from './budget-periods.service';
+import { WrappedService } from './wrapped.service';
 import { BudgetsService } from '../budgets/budgets.service';
 import { CreateBudgetPeriodDto } from './dto/create-budget-period.dto';
 import { UpdateBudgetPeriodDto } from './dto/update-budget-period.dto';
@@ -24,6 +25,7 @@ export class BudgetPeriodsController {
   constructor(
     private budgetPeriodsService: BudgetPeriodsService,
     private budgetsService: BudgetsService,
+    private wrappedService: WrappedService,
   ) {}
 
   @Get()
@@ -119,5 +121,14 @@ export class BudgetPeriodsController {
     @Param('id', new ParseUUIDPipe({ version: '4' })) id: string,
   ) {
     return this.budgetPeriodsService.getWeeklyAnalytics(userId, id);
+  }
+
+  @Get(':id/wrapped')
+  @Throttle({ default: { limit: 15, ttl: 60000 } })
+  async getWrapped(
+    @CurrentUser('userId') userId: string,
+    @Param('id', new ParseUUIDPipe({ version: '4' })) id: string,
+  ) {
+    return this.wrappedService.getWrapped(userId, id);
   }
 }

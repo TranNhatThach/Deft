@@ -8,6 +8,7 @@ import React, {
   useState,
 } from 'react';
 import { DEFAULT_THEME_MODE, DEFAULT_THEME_PACK_ID } from '@shared/themes';
+import { themesApi } from '@/api/services';
 import {
   BUILTIN_THEME_PACKS,
   applyThemeToDocument,
@@ -135,6 +136,7 @@ export const ThemeProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     () => getStoredDecorationsEnabled(),
   );
   const [customPacks, setCustomPacks] = useState<ThemePack[]>(() => loadValidatedCustomPacks());
+  const [publishedPacks, setPublishedPacks] = useState<ThemePack[]>([]);
   const [previewPackId, setPreviewPackId] = useState<string | null>(null);
   const [previewMode, setPreviewModeState] = useState<ThemeMode | null>(null);
   const [adminCleanMode, setAdminCleanModeState] = useState<boolean>(false);
@@ -146,10 +148,44 @@ export const ThemeProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     [],
   );
 
-  const allPacks = useMemo(
-    () => [...BUILTIN_THEME_PACKS, ...customPacks],
-    [customPacks],
-  );
+  const refreshPublishedThemes = useCallback(async () => {
+    try {
+      const res = await themesApi.listPublic();
+      const fallback = getDefaultThemePack();
+      const validated: ThemePack[] = [];
+      for (const record of res?.data ?? []) {
+        const result = validateThemePackPayload(record.manifest, fallback);
+        if (result.ok) {
+          validated.push({
+            ...result.pack,
+            id: record.id,
+            name: record.name,
+            source: 'builtin',
+          });
+        }
+      }
+      setPublishedPacks(validated);
+    } catch {
+      // Offline or endpoint unavailable — gracefully retain built-in + custom themes.
+    }
+  }, []);
+
+  useEffect(() => {
+    if (typeof window !== 'undefined' && typeof fetch === 'function') {
+      void refreshPublishedThemes();
+    }
+  }, [refreshPublishedThemes]);
+
+  const allPacks = useMemo(() => {
+    const seen = new Set<string>(BUILTIN_THEME_PACKS.map((p) => p.id));
+    const uniqueServer = publishedPacks.filter((p) => {
+      if (seen.has(p.id)) return false;
+      seen.add(p.id);
+      return true;
+    });
+    const uniqueCustom = customPacks.filter((p) => !seen.has(p.id));
+    return [...BUILTIN_THEME_PACKS, ...uniqueServer, ...uniqueCustom];
+  }, [publishedPacks, customPacks]);
 
   const activePack = useMemo<ThemePack>(() => {
     if (packSelection === 'auto') {

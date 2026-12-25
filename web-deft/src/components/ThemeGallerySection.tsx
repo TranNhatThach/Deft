@@ -421,12 +421,13 @@ export const ThemeGallerySection: React.FC = () => {
                   'iconPack',
                   e.target.value === 'theme'
                     ? undefined
-                    : (e.target.value as 'lucide' | 'cute-svg'),
+                    : (e.target.value as 'lucide' | 'cute-svg' | 'duotone-soft'),
                 )
               }
             >
               <option value="theme">Theo Theme gốc</option>
               <option value="lucide">Lucide (nét đơn)</option>
+              <option value="duotone-soft">Duotone Soft (phủ màu nhẹ)</option>
               <option value="cute-svg">Cute SVG (minh họa)</option>
             </Select>
             <Select

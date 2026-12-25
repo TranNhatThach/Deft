@@ -12,6 +12,10 @@ const adminApiMock = {
   updateFeedbackStatus: vi.fn(),
   bulkUpdateFeedbackStatus: vi.fn(),
   broadcastAnnouncement: vi.fn(),
+  listThemes: vi.fn(),
+  upsertTheme: vi.fn(),
+  updateThemeStatus: vi.fn(),
+  removeTheme: vi.fn(),
 };
 
 vi.mock('@/contexts/AuthContext', () => ({
@@ -26,6 +30,13 @@ vi.mock('@/api/services', () => ({
     updateFeedbackStatus: (...args: any[]) => adminApiMock.updateFeedbackStatus(...args),
     bulkUpdateFeedbackStatus: (...args: any[]) => adminApiMock.bulkUpdateFeedbackStatus(...args),
     broadcastAnnouncement: (...args: any[]) => adminApiMock.broadcastAnnouncement(...args),
+    listThemes: (...args: any[]) => adminApiMock.listThemes(...args),
+    upsertTheme: (...args: any[]) => adminApiMock.upsertTheme(...args),
+    updateThemeStatus: (...args: any[]) => adminApiMock.updateThemeStatus(...args),
+    removeTheme: (...args: any[]) => adminApiMock.removeTheme(...args),
+  },
+  themesApi: {
+    listPublic: vi.fn().mockResolvedValue({ data: [] }),
   },
 }));
 
@@ -55,6 +66,16 @@ describe('AdminPage (Universal Standard + DEFT v3)', () => {
     authMock.user = { id: 'u-admin', email: 'admin@deft.vn', is_admin: true };
     Object.values(adminApiMock).forEach((fn) => fn.mockReset());
 
+    adminApiMock.listThemes.mockResolvedValue({ data: [] });
+    adminApiMock.upsertTheme.mockResolvedValue({
+      id: 'ai-beta-spring-mint',
+      name: 'Beta Spring Mint',
+      status: 'published',
+      manifest: {},
+      published_at: '2026-12-25T10:00:00.000Z',
+      created_at: '2026-12-25T10:00:00.000Z',
+      updated_at: '2026-12-25T10:00:00.000Z',
+    });
     adminApiMock.getOverview.mockResolvedValue({
       totals: {
         users: 10,
@@ -176,7 +197,7 @@ describe('AdminPage (Universal Standard + DEFT v3)', () => {
     });
   });
 
-  it('renders Theme Studio tab with real preference analytics and validator', async () => {
+  it('renders Theme Studio tab with real preference analytics, validator, and live publish', async () => {
     renderPage();
     await waitFor(() => {
       expect(screen.getByRole('tab', { name: 'Giao diện & Theme' })).toBeInTheDocument();
@@ -184,6 +205,12 @@ describe('AdminPage (Universal Standard + DEFT v3)', () => {
     fireEvent.click(screen.getByRole('tab', { name: 'Giao diện & Theme' }));
     expect(screen.getByText('Phân bổ ThemeSkin V2 thực tế')).toBeInTheDocument();
     expect(screen.getByText('Xưởng kiểm định & phát hành Theme mới')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Phát hành cho mọi người' }));
+    await waitFor(() => {
+      expect(adminApiMock.upsertTheme).toHaveBeenCalledWith(
+        expect.objectContaining({ status: 'published' }),
+      );
+    });
   });
 
   it('validates and confirms before sending broadcast announcement', async () => {

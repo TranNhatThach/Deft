@@ -128,4 +128,28 @@ describe('Live Theme Preview Sandbox & Admin Clean Mode', () => {
     expect(document.documentElement.dataset.fontPreset).toBe('inter');
     expect(window.localStorage.getItem('deft.ui.theme_overrides_v1')).toBeNull();
   });
+
+  it('supports Semantic Icon keys, duotone-soft 3rd Icon Pack, and wallpaper onError fallback', () => {
+    const { container } = render(
+      <ThemeProvider>
+        <ToastProvider>
+          <ThemeBackdrop />
+          <ThemeGallerySection />
+          <Icon name="navigation.budgets" size={16} />
+        </ToastProvider>
+      </ThemeProvider>,
+    );
+
+    // Override to duotone-soft icon pack and verify semantic icon renders tinted fill
+    fireEvent.change(screen.getByLabelText('Bộ Icon'), { target: { value: 'duotone-soft' } });
+    expect(document.documentElement.dataset.iconPack).toBe('duotone-soft');
+    expect(container.querySelector('svg[fill="currentColor"]')).toBeTruthy();
+
+    // Activate wallpaper override and trigger image error -> falls back cleanly
+    fireEvent.change(screen.getByLabelText('Hình nền'), { target: { value: 'winter-frost' } });
+    const img = screen.getByTestId('theme-backdrop').querySelector('img');
+    expect(img).toBeTruthy();
+    if (img) fireEvent.error(img);
+    expect(screen.getByTestId('theme-backdrop')).toHaveAttribute('data-backdrop-fallback', 'true');
+  });
 });

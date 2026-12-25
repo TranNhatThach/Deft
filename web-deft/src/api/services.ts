@@ -10,6 +10,7 @@ import {
   type BudgetPeriod,
   type BudgetPeriodSummaryResponse,
   type BudgetPeriodWeeklyAnalyticsResponse,
+  type BudgetPeriodWrappedResponse,
   type BulkUpdateFeedbackStatusDto,
   type BulkUpdateFeedbackStatusResponse,
   type Category,
@@ -28,6 +29,7 @@ import {
   type Notification,
   type PaginatedNotificationsResponse,
   type PaginatedResponse,
+  type PublishedThemeRecord,
   type QueryAdminFeedbackDto,
   type QueryAdminUsersDto,
   type QueryNotificationsDto,
@@ -43,11 +45,13 @@ import {
   type UpdateBudgetPeriodDto,
   type UpdateCategoryDto,
   type UpdateFeedbackStatusDto,
+  type UpdatePublishedThemeStatusDto,
   type UpdateRecurringTransactionDto,
   type UpdateSavingsGoalDto,
   type UpdateTransactionDto,
   type UpdateUserDto,
   type UpsertBudgetDto,
+  type UpsertPublishedThemeDto,
   type User,
   type UserDataExportResponse,
   type WithdrawSavingsGoalDto,
@@ -172,6 +176,12 @@ export const budgetPeriodsApi = {
   async getWeeklyAnalytics(id: string): Promise<BudgetPeriodWeeklyAnalyticsResponse> {
     const { data } = await apiClient.get<BudgetPeriodWeeklyAnalyticsResponse>(
       API_PATHS.BUDGET_PERIODS.WEEKLY_ANALYTICS(id),
+    );
+    return data;
+  },
+  async getWrapped(id: string): Promise<BudgetPeriodWrappedResponse> {
+    const { data } = await apiClient.get<BudgetPeriodWrappedResponse>(
+      API_PATHS.BUDGET_PERIODS.WRAPPED(id),
     );
     return data;
   },
@@ -384,6 +394,39 @@ export const adminApi = {
     const { data } = await apiClient.post<BroadcastAnnouncementResponse>(
       API_PATHS.ADMIN.BROADCAST_ANNOUNCEMENT,
       dto,
+    );
+    return data;
+  },
+  async listThemes(): Promise<{ data: PublishedThemeRecord[] }> {
+    const { data } = await apiClient.get<{ data: PublishedThemeRecord[] }>(API_PATHS.ADMIN.THEMES);
+    return data;
+  },
+  async upsertTheme(dto: UpsertPublishedThemeDto): Promise<PublishedThemeRecord> {
+    const { data } = await apiClient.post<PublishedThemeRecord>(API_PATHS.ADMIN.THEMES, dto);
+    return data;
+  },
+  async updateThemeStatus(
+    id: string,
+    dto: UpdatePublishedThemeStatusDto,
+  ): Promise<PublishedThemeRecord> {
+    const { data } = await apiClient.patch<PublishedThemeRecord>(
+      API_PATHS.ADMIN.THEME_STATUS(id),
+      dto,
+    );
+    return data;
+  },
+  async removeTheme(id: string): Promise<{ deleted: boolean; id: string }> {
+    const { data } = await apiClient.delete<{ deleted: boolean; id: string }>(
+      API_PATHS.ADMIN.THEME_BY_ID(id),
+    );
+    return data;
+  },
+};
+
+export const themesApi = {
+  async listPublic(): Promise<{ data: PublishedThemeRecord[] }> {
+    const { data } = await apiClient.get<{ data: PublishedThemeRecord[] }>(
+      API_PATHS.THEMES.PUBLIC,
     );
     return data;
   },

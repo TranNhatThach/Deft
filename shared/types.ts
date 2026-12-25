@@ -519,6 +519,7 @@ export const API_PATHS = {
     COPY_BUDGETS: (id: string) => `/budget-periods/${id}/copy-budgets`,
     SUMMARY: (id: string) => `/budget-periods/${id}/summary`,
     WEEKLY_ANALYTICS: (id: string) => `/budget-periods/${id}/weekly-analytics`,
+    WRAPPED: (id: string) => `/budget-periods/${id}/wrapped`,
   },
   BUDGETS: {
     BASE: '/budgets',
@@ -552,6 +553,9 @@ export const API_PATHS = {
     BASE: '/feedback',
     MINE: '/feedback/mine',
   },
+  THEMES: {
+    PUBLIC: '/themes',
+  },
   ADMIN: {
     OVERVIEW: '/admin/overview',
     USERS: '/admin/users',
@@ -559,6 +563,9 @@ export const API_PATHS = {
     FEEDBACK_BULK_STATUS: '/admin/feedback/bulk-status',
     FEEDBACK_STATUS: (id: string) => `/admin/feedback/${id}/status`,
     BROADCAST_ANNOUNCEMENT: '/admin/announcements/broadcast',
+    THEMES: '/admin/themes',
+    THEME_STATUS: (id: string) => `/admin/themes/${id}/status`,
+    THEME_BY_ID: (id: string) => `/admin/themes/${id}`,
   },
 } as const;
 
@@ -717,6 +724,93 @@ export interface BroadcastAnnouncementDto {
 export interface BroadcastAnnouncementResponse {
   sent_count: number;
   audience: AdminBroadcastAudience;
+}
+
+export type PublishedThemeStatus = 'draft' | 'published';
+
+export interface PublishedThemeRecord {
+  id: string;
+  name: string;
+  status: PublishedThemeStatus;
+  manifest: Record<string, unknown>;
+  published_at: string | null;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface UpsertPublishedThemeDto {
+  id: string;
+  name: string;
+  status?: PublishedThemeStatus;
+  manifest: Record<string, unknown>;
+}
+
+export interface UpdatePublishedThemeStatusDto {
+  status: PublishedThemeStatus;
+}
+
+// ==========================================
+// DEFT Wrapped (Story Recap & Encouraging AI Copy)
+// ==========================================
+
+export type WrappedPosterVariant =
+  | 'festival-pass'
+  | 'collage-zine'
+  | 'blind-box'
+  | 'cobalt-pulse';
+
+export type WrappedCopyTone = 'encouraging' | 'playful' | 'gentle';
+export type WrappedRank = 'S' | 'A' | 'B' | 'C';
+
+export interface WrappedTopCategory {
+  category_id: string;
+  name: string;
+  icon: string | null;
+  amount: number;
+  share_percent: number;
+}
+
+export interface WrappedCopy {
+  persona_title: string;
+  persona_tagline: string;
+  comfort_note: string;
+  fun_insight: string;
+  next_challenge: string;
+  tone: WrappedCopyTone;
+  source: 'ai' | 'rule';
+}
+
+export interface BudgetPeriodWrappedResponse {
+  period: {
+    id: string;
+    start_date: string;
+    end_date: string;
+    status: BudgetPeriodStatus;
+    total_limit: number;
+  };
+  currency: string;
+  metrics: {
+    total_spent: number;
+    total_income: number;
+    net_saved: number;
+    percent_used: number;
+    kept_budget_percent: number;
+    transaction_count: number;
+    streak_days: number;
+    no_spend_days: number;
+    weekend_vs_weekday_ratio: number;
+    peak_spend_day: { date: string; amount: number } | null;
+  };
+  top_categories: WrappedTopCategory[];
+  top_goal: {
+    name: string;
+    saved_amount: number;
+    target_amount: number;
+    progress_percent: number;
+  } | null;
+  rank: WrappedRank;
+  copy: WrappedCopy;
+  recommended_variant: WrappedPosterVariant;
 }
 
 // ==========================================

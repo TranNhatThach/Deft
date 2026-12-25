@@ -67,14 +67,14 @@ export const AppShell: React.FC<{ children: React.ReactNode }> = ({ children }) 
   };
 
   const navItems: NavItem[] = [
-    { to: '/', label: 'Tổng quan', icon: 'layout-dashboard' },
-    { to: '/transactions', label: 'Giao dịch', icon: 'arrow-right-left' },
-    { to: '/budgets', label: 'Ngân sách', icon: 'pie-chart' },
-    { to: '/analytics', label: 'Phân tích', icon: 'bar-chart-3' },
-    { to: '/goals', label: 'Mục tiêu', icon: 'target' },
-    { to: '/notifications', label: 'Hộp thư', icon: 'inbox', badge: unreadCount },
-    { to: '/settings', label: 'Hồ sơ & Cài đặt', icon: 'settings' },
-    ...(user?.is_admin ? [{ to: '/admin', label: 'Quản trị', icon: 'shield-check' }] : []),
+    { to: '/', label: 'Tổng quan', icon: 'navigation.overview' },
+    { to: '/transactions', label: 'Giao dịch', icon: 'navigation.transactions' },
+    { to: '/budgets', label: 'Ngân sách', icon: 'navigation.budgets' },
+    { to: '/analytics', label: 'Phân tích', icon: 'navigation.analytics' },
+    { to: '/goals', label: 'Mục tiêu', icon: 'navigation.goals' },
+    { to: '/notifications', label: 'Hộp thư', icon: 'navigation.inbox', badge: unreadCount },
+    { to: '/settings', label: 'Hồ sơ & Cài đặt', icon: 'navigation.settings' },
+    ...(user?.is_admin ? [{ to: '/admin', label: 'Quản trị', icon: 'navigation.admin' }] : []),
   ];
 
   const activePeriod = selectedPeriod ?? currentPeriod;

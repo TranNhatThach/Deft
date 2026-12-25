@@ -23,7 +23,7 @@ const THEME_OVERRIDES_KEY = 'deft.ui.theme_overrides_v1';
 export type StoredThemePreference = 'light' | 'dark' | 'system';
 
 export interface StoredThemeOverrides {
-  iconPack?: 'lucide' | 'cute-svg';
+  iconPack?: 'lucide' | 'cute-svg' | 'duotone-soft';
   fontPreset?: 'inter' | 'nunito';
   wallpaperKey?: 'none' | 'winter-frost' | 'spring-blossom' | 'autumn-study' | 'cute-pastel';
 }
@@ -34,7 +34,11 @@ export function getStoredThemeOverrides(): StoredThemeOverrides {
     if (!raw) return {};
     const parsed = JSON.parse(raw) as Record<string, unknown>;
     const out: StoredThemeOverrides = {};
-    if (parsed.iconPack === 'lucide' || parsed.iconPack === 'cute-svg') {
+    if (
+      parsed.iconPack === 'lucide' ||
+      parsed.iconPack === 'cute-svg' ||
+      parsed.iconPack === 'duotone-soft'
+    ) {
       out.iconPack = parsed.iconPack;
     }
     if (parsed.fontPreset === 'inter' || parsed.fontPreset === 'nunito') {

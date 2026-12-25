@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useEffect, useState } from 'react';
 import { useTheme } from '@/contexts/ThemeContext';
 import { MOBILE_WALLPAPER_ASSETS, WALLPAPER_ASSETS } from '@/themes';
 import { AmbientParticles } from './theme/AmbientParticles';
@@ -7,14 +7,21 @@ import { CelebrationOverlay } from './theme/CelebrationOverlay';
 /**
  * Isolated ambient wallpaper/pattern + particles + celebration layer rendered behind the app.
  * - Supports separate Mobile (9:16) and Desktop (16:9) wallpapers for optimal framing.
- * - Respects Light/Dark mode, intensity preference ('off' | 'subtle' | 'vivid'),
- *   and independent ambient motion toggle.
+ * - Gracefully falls back to a soft themed gradient if a wallpaper image fails to load.
+ * - Respects Light/Dark mode, intensity preference, Admin Clean Mode, and ambient motion toggle.
  */
 export const ThemeBackdrop: React.FC = () => {
   const { effectivePack, previewMode, theme, backdropIntensity, adminCleanMode } = useTheme();
-  if (adminCleanMode) return null;
+  const [failedUrl, setFailedUrl] = useState<string | null>(null);
+
   const effectiveMode = previewMode ?? theme;
   const { backdrop } = effectivePack;
+
+  useEffect(() => {
+    setFailedUrl(null);
+  }, [backdrop.wallpaperKey, backdrop.mobileWallpaperKey]);
+
+  if (adminCleanMode) return null;
 
   const renderBackdropLayer = () => {
     if (backdropIntensity === 'off' || backdrop.type === 'none') {
@@ -35,6 +42,24 @@ export const ThemeBackdrop: React.FC = () => {
         effectiveMode === 'dark' ? (backdrop.darkOpacity ?? 0.28) : (backdrop.lightOpacity ?? 0.85);
       const effectiveOpacity = Math.min(effectiveMode === 'dark' ? 0.42 : 0.98, baseOpacity * boost);
 
+      const useFallback = failedUrl === desktopUrl || failedUrl === mobileUrl;
+
+      if (useFallback) {
+        return (
+          <div
+            aria-hidden="true"
+            data-testid="theme-backdrop"
+            data-backdrop-key={backdrop.wallpaperKey}
+            data-backdrop-fallback="true"
+            className="pointer-events-none fixed inset-0 z-0"
+            style={{
+              background:
+                'radial-gradient(circle at 18% 12%, color-mix(in srgb, var(--brand-soft) 90%, transparent), transparent 52%), radial-gradient(circle at 86% 84%, color-mix(in srgb, var(--brand-border) 55%, transparent), transparent 48%), var(--bg-canvas)',
+            }}
+          />
+        );
+      }
+
       return (
         <div
           aria-hidden="true"
@@ -42,23 +67,23 @@ export const ThemeBackdrop: React.FC = () => {
           data-backdrop-key={backdrop.wallpaperKey}
           className="pointer-events-none fixed inset-0 z-0 overflow-hidden"
         >
-          {/* Mobile 9:16 optimized wallpaper */}
-          <div
-            className="absolute inset-0 bg-cover bg-center bg-no-repeat transition-opacity duration-300 md:hidden"
-            style={{
-              backgroundImage: `url(${mobileUrl})`,
-              opacity: effectiveOpacity,
-            }}
+          {/* Mobile 9:16 optimized wallpaper (falls back to desktop asset cleanly) */}
+          <img
+            src={mobileUrl}
+            alt=""
+            onError={() => setFailedUrl(mobileUrl)}
+            className="absolute inset-0 h-full w-full object-cover object-center transition-opacity duration-300 md:hidden"
+            style={{ opacity: effectiveOpacity }}
           />
           {/* Desktop 16:9 optimized wallpaper */}
-          <div
-            className="absolute inset-0 hidden bg-cover bg-bottom bg-no-repeat transition-opacity duration-300 md:block"
-            style={{
-              backgroundImage: `url(${desktopUrl})`,
-              opacity: effectiveOpacity,
-            }}
+          <img
+            src={desktopUrl}
+            alt=""
+            onError={() => setFailedUrl(desktopUrl)}
+            className="absolute inset-0 hidden h-full w-full object-cover object-bottom transition-opacity duration-300 md:block"
+            style={{ opacity: effectiveOpacity }}
           />
-          {/* Light readability wash keeping text crisp while letting art shine through */}
+          {/* Readability wash keeping text crisp while letting art shine through */}
           <div
             className="absolute inset-0"
             style={{

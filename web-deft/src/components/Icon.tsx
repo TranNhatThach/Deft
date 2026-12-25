@@ -251,13 +251,14 @@ export function hasIconKey(name?: string | null): boolean {
 
 import { useOptionalTheme } from '@/contexts/ThemeContext';
 import { CUTE_ICON_KEYS, CuteSvgIcon } from './theme/CuteIcons';
+import { resolveSemanticIconKey } from './theme/semanticIcons';
 
 interface IconProps {
   name?: string | null;
   size?: number;
   strokeWidth?: number;
   className?: string;
-  /** Force Lucide even when cute-svg pack is active (e.g. inside solid brand buttons) */
+  /** Force Lucide even when cute-svg/duotone-soft pack is active (e.g. inside solid brand buttons or Admin Clean Mode) */
   forceLucide?: boolean;
 }
 
@@ -269,18 +270,32 @@ export const Icon: React.FC<IconProps> = ({
   forceLucide = false,
 }) => {
   const themeCtx = useOptionalTheme();
+  const resolvedName = resolveSemanticIconKey(name);
+  const activeIconPack = themeCtx?.adminCleanMode
+    ? 'lucide'
+    : (themeCtx?.effectivePack?.skin.iconPack ?? 'lucide');
+
   const useCute =
     !forceLucide &&
-    !themeCtx?.adminCleanMode &&
-    themeCtx?.effectivePack?.skin.iconPack === 'cute-svg' &&
+    activeIconPack === 'cute-svg' &&
     themeCtx?.decorationsEnabled !== false &&
-    Boolean(name && CUTE_ICON_KEYS.has(name));
+    Boolean(resolvedName && CUTE_ICON_KEYS.has(resolvedName));
 
   if (useCute) {
-    const cuteEl = <CuteSvgIcon name={name} size={size + 2} className={className} />;
-    return cuteEl;
+    return <CuteSvgIcon name={resolvedName} size={size + 2} className={className} />;
   }
 
-  const Component = (name && ICON_REGISTRY[name]) || Tag;
-  return <Component size={size} strokeWidth={strokeWidth} className={className} aria-hidden="true" />;
+  const Component = (resolvedName && ICON_REGISTRY[resolvedName]) || Tag;
+  const isDuotone = !forceLucide && activeIconPack === 'duotone-soft';
+
+  return (
+    <Component
+      size={size}
+      strokeWidth={isDuotone ? Math.max(strokeWidth, 2) : strokeWidth}
+      fill={isDuotone ? 'currentColor' : 'none'}
+      fillOpacity={isDuotone ? 0.14 : undefined}
+      className={className}
+      aria-hidden="true"
+    />
+  );
 };

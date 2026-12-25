@@ -279,3 +279,17 @@ model Feedback {
   @@index([status, created_at])
   @@map("feedbacks")
 }
+
+model PublishedTheme {
+  id           String    @id @db.VarChar(64)
+  name         String    @db.VarChar(100)
+  status       String    @default("draft") @db.VarChar(20)
+  manifest     Json      @db.JsonB
+  published_at DateTime? @db.Timestamptz
+  created_by   String?   @db.Uuid
+  created_at   DateTime  @default(now()) @db.Timestamptz
+  updated_at   DateTime  @updatedAt @db.Timestamptz
+
+  @@index([status, updated_at])
+  @@map("published_themes")
+}

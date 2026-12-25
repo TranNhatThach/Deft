@@ -1,6 +1,7 @@
 import {
   Body,
   Controller,
+  Delete,
   Get,
   Param,
   ParseUUIDPipe,
@@ -11,6 +12,11 @@ import {
 } from '@nestjs/common';
 import { Throttle } from '@nestjs/throttler';
 import { CurrentUser, UserPayload } from '../common/decorators/current-user.decorator';
+import {
+  UpdatePublishedThemeStatusDto,
+  UpsertPublishedThemeDto,
+} from '../themes/dto/published-theme.dto';
+import { ThemesService } from '../themes/themes.service';
 import { AdminGuard } from './admin.guard';
 import { AdminService } from './admin.service';
 import { BroadcastAnnouncementDto } from './dto/broadcast-announcement.dto';
@@ -22,7 +28,10 @@ import { UpdateFeedbackStatusDto } from './dto/update-feedback-status.dto';
 @Controller('admin')
 @UseGuards(AdminGuard)
 export class AdminController {
-  constructor(private readonly adminService: AdminService) {}
+  constructor(
+    private readonly adminService: AdminService,
+    private readonly themesService: ThemesService,
+  ) {}
 
   @Get('overview')
   @Throttle({ default: { limit: 60, ttl: 60000 } })
@@ -69,5 +78,36 @@ export class AdminController {
     @Body() dto: BroadcastAnnouncementDto,
   ) {
     return this.adminService.broadcastAnnouncement(admin.userId, dto);
+  }
+
+  @Get('themes')
+  @Throttle({ default: { limit: 60, ttl: 60000 } })
+  listThemes() {
+    return this.themesService.listAllAdmin();
+  }
+
+  @Post('themes')
+  @Throttle({ default: { limit: 20, ttl: 60000 } })
+  upsertTheme(
+    @CurrentUser() admin: UserPayload,
+    @Body() dto: UpsertPublishedThemeDto,
+  ) {
+    return this.themesService.upsert(admin.userId, dto);
+  }
+
+  @Patch('themes/:id/status')
+  @Throttle({ default: { limit: 30, ttl: 60000 } })
+  updateThemeStatus(
+    @CurrentUser() admin: UserPayload,
+    @Param('id') id: string,
+    @Body() dto: UpdatePublishedThemeStatusDto,
+  ) {
+    return this.themesService.updateStatus(admin.userId, id, dto);
+  }
+
+  @Delete('themes/:id')
+  @Throttle({ default: { limit: 20, ttl: 60000 } })
+  removeTheme(@CurrentUser() admin: UserPayload, @Param('id') id: string) {
+    return this.themesService.remove(admin.userId, id);
   }
 }

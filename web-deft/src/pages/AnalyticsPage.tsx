@@ -5,6 +5,7 @@ import {
   type BudgetPeriodSummaryResponse,
   type BudgetPeriodWeeklyAnalyticsResponse,
   type Transaction,
+  type WrappedPosterVariant,
 } from '@shared/types';
 import { budgetPeriodsApi, transactionsApi } from '@/api/services';
 import { useAuth } from '@/contexts/AuthContext';
@@ -20,10 +21,14 @@ import { Icon } from '@/components/Icon';
 import { KpiSkeletonStrip, Skeleton } from '@/components/Skeleton';
 import { EmptyState, ErrorBanner } from '@/components/StateViews';
 import { CreatePeriodModal } from '@/components/modals/CreatePeriodModal';
+import { WrappedBanner } from '@/components/wrapped/WrappedBanner';
 import { Badge, BudgetProgressBar, Button, Card, TransactionItem } from '@/components/ui';
 
 const WeeklyStackedChart = lazy(() => import('@/components/WeeklyStackedChart'));
 const CategoryDonutChart = lazy(() => import('@/components/CategoryDonutChart'));
+const WrappedModal = lazy(() =>
+  import('@/components/wrapped/WrappedModal').then((m) => ({ default: m.WrappedModal })),
+);
 
 export const AnalyticsPage: React.FC = () => {
   const { user } = useAuth();
@@ -48,6 +53,8 @@ export const AnalyticsPage: React.FC = () => {
   const [error, setError] = useState<string>('');
   const [simulatedDay, setSimulatedDay] = useState<number | null>(null);
   const [createPeriodOpen, setCreatePeriodOpen] = useState<boolean>(false);
+  const [wrappedOpen, setWrappedOpen] = useState<boolean>(false);
+  const [wrappedVariant, setWrappedVariant] = useState<WrappedPosterVariant | undefined>(undefined);
 
   const previousPeriod = useMemo(() => {
     const idx = periods.findIndex((p) => p.id === selectedPeriodId);
@@ -245,6 +252,18 @@ export const AnalyticsPage: React.FC = () => {
         </div>
       ) : summary ? (
         <>
+          <WrappedBanner
+            periodLabel={getPeriodRangeLabel(
+              summary.budget_period.start_date,
+              summary.budget_period.end_date,
+            )}
+            percentUsed={summary.percent_used}
+            onOpen={(variant) => {
+              setWrappedVariant(variant);
+              setWrappedOpen(true);
+            }}
+          />
+
           {/* 4 Analytical KPIs */}
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
             <Card padding="sm">
@@ -539,6 +558,15 @@ export const AnalyticsPage: React.FC = () => {
         onClose={() => setCreatePeriodOpen(false)}
         onCreated={handlePeriodCreated}
       />
+
+      <Suspense fallback={null}>
+        <WrappedModal
+          open={wrappedOpen}
+          periodId={selectedPeriodId}
+          initialVariant={wrappedVariant}
+          onClose={() => setWrappedOpen(false)}
+        />
+      </Suspense>
     </div>
   );
 };
