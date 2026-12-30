@@ -13,7 +13,7 @@ import {
 import { BudgetsService } from './budgets.service';
 import { UpdateBudgetDto } from './dto/update-budget.dto';
 import { CreateBudgetDto } from './dto/create-budget.dto';
-import { CurrentUser } from '../common/decorators/current-user.decorator';
+import { CurrentUser, UserPayload } from '../common/decorators/current-user.decorator';
 
 @Controller('budgets')
 export class BudgetsController {
@@ -21,27 +21,27 @@ export class BudgetsController {
 
   @Get(':id')
   async findOne(
-    @CurrentUser('userId') userId: string,
+    @CurrentUser() user: UserPayload,
     @Param('id', new ParseUUIDPipe({ version: '4' })) id: string,
   ) {
-    return this.budgetsService.findOne(userId, id);
+    return this.budgetsService.findOne(user.userId, id, user);
   }
 
   @Post()
   async create(
-    @CurrentUser('userId') userId: string,
+    @CurrentUser() user: UserPayload,
     @Body() dto: CreateBudgetDto,
   ) {
-    return this.budgetsService.createBudget(userId, dto);
+    return this.budgetsService.createBudget(user.userId, dto, user);
   }
 
   @Patch(':id')
   async updateBudget(
-    @CurrentUser('userId') userId: string,
+    @CurrentUser() user: UserPayload,
     @Param('id', new ParseUUIDPipe({ version: '4' })) id: string,
     @Body() dto: UpdateBudgetDto,
   ) {
-    return this.budgetsService.updateBudget(userId, id, dto);
+    return this.budgetsService.updateBudget(user.userId, id, dto, user);
   }
 
   @Delete(':id')

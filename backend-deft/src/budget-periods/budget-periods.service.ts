@@ -13,6 +13,8 @@ import {
   formatDateOnly,
   parseUtcDate,
 } from '../common/utils/date.util';
+import { resolveUserCurrency } from '../common/utils/user-prefs.util';
+import { serializeCategory } from '../common/utils/serializers.util';
 
 const WEEK_BUCKETS: ReadonlyArray<{ week: 1 | 2 | 3 | 4; label: string; day_range: string }> = [
   { week: 1, label: 'Tuần 1', day_range: '1–7' },
@@ -24,14 +26,6 @@ const WEEK_BUCKETS: ReadonlyArray<{ week: 1 | 2 | 3 | 4; label: string; day_rang
 @Injectable()
 export class BudgetPeriodsService {
   constructor(private prisma: PrismaService) {}
-
-  private async getUserCurrency(userId: string): Promise<string> {
-    const user = await this.prisma.user.findUnique({
-      where: { id: userId },
-      select: { currency: true },
-    });
-    return user?.currency || 'VND';
-  }
 
   private async assertOwnedPeriod(userId: string, id: string) {
     const period = await this.prisma.budgetPeriod.findUnique({ where: { id } });
@@ -57,37 +51,37 @@ export class BudgetPeriodsService {
     };
   }
 
-  async findAll(userId: string) {
+  async findAll(userId: string, userPrefs?: { currency?: string }) {
     const [periods, currency] = await Promise.all([
       this.prisma.budgetPeriod.findMany({
         where: { user_id: userId },
         orderBy: { start_date: 'desc' },
       }),
-      this.getUserCurrency(userId),
+      resolveUserCurrency(this.prisma, userId, userPrefs),
     ]);
     return periods.map((p) => this.serializePeriod(p, currency));
   }
 
-  async getCurrent(userId: string) {
+  async getCurrent(userId: string, userPrefs?: { currency?: string }) {
     const [current, currency] = await Promise.all([
       this.prisma.budgetPeriod.findFirst({
         where: { user_id: userId, status: 'open' },
         orderBy: { created_at: 'desc' },
       }),
-      this.getUserCurrency(userId),
+      resolveUserCurrency(this.prisma, userId, userPrefs),
     ]);
     return current ? this.serializePeriod(current, currency) : null;
   }
 
-  async findOne(userId: string, id: string) {
+  async findOne(userId: string, id: string, userPrefs?: { currency?: string }) {
     const [period, currency] = await Promise.all([
       this.assertOwnedPeriod(userId, id),
-      this.getUserCurrency(userId),
+      resolveUserCurrency(this.prisma, userId, userPrefs),
     ]);
     return this.serializePeriod(period, currency);
   }
 
-  async create(userId: string, dto: CreateBudgetPeriodDto) {
+  async create(userId: string, dto: CreateBudgetPeriodDto, userPrefs?: { currency?: string }) {
     const startDate = parseUtcDate(dto.start_date, 'start_date');
     const endDate = parseUtcDate(dto.end_date, 'end_date');
 
@@ -95,7 +89,7 @@ export class BudgetPeriodsService {
       throw new BadRequestException('start_date phải trước end_date');
     }
 
-    const currency = await this.getUserCurrency(userId);
+    const currency = await resolveUserCurrency(this.prisma, userId, userPrefs);
     const period = await this.prisma.$transaction(async (tx) => {
       await tx.budgetPeriod.updateMany({
         where: { user_id: userId, status: 'open' },
@@ -115,7 +109,12 @@ export class BudgetPeriodsService {
     return this.serializePeriod(period, currency);
   }
 
-  async update(userId: string, id: string, dto: UpdateBudgetPeriodDto) {
+  async update(
+    userId: string,
+    id: string,
+    dto: UpdateBudgetPeriodDto,
+    userPrefs?: { currency?: string },
+  ) {
     const existing = await this.assertOwnedPeriod(userId, id);
     if (existing.status === 'closed') {
       throw new BadRequestException('Không thể chỉnh sửa kỳ ngân sách đã đóng');
@@ -128,7 +127,7 @@ export class BudgetPeriodsService {
       throw new BadRequestException('start_date phải trước end_date');
     }
 
-    const currency = await this.getUserCurrency(userId);
+    const currency = await resolveUserCurrency(this.prisma, userId, userPrefs);
     const updated = await this.prisma.budgetPeriod.update({
       where: { id },
       data: {
@@ -141,13 +140,13 @@ export class BudgetPeriodsService {
     return this.serializePeriod(updated, currency);
   }
 
-  async closePeriod(userId: string, id: string) {
+  async closePeriod(userId: string, id: string, userPrefs?: { currency?: string }) {
     const period = await this.assertOwnedPeriod(userId, id);
     if (period.status === 'closed') {
       throw new BadRequestException('Kỳ ngân sách đã được đóng trước đó');
     }
 
-    const currency = await this.getUserCurrency(userId);
+    const currency = await resolveUserCurrency(this.prisma, userId, userPrefs);
     const updated = await this.prisma.budgetPeriod.update({
       where: { id },
       data: { status: 'closed' },
@@ -160,7 +159,7 @@ export class BudgetPeriodsService {
     await this.prisma.budgetPeriod.delete({ where: { id } });
   }
 
-  async getBudgets(userId: string, periodId: string) {
+  async getBudgets(userId: string, periodId: string, userPrefs?: { currency?: string }) {
     await this.assertOwnedPeriod(userId, periodId);
 
     const [budgets, currency] = await Promise.all([
@@ -168,7 +167,7 @@ export class BudgetPeriodsService {
         where: { budget_period_id: periodId },
         include: { category: true },
       }),
-      this.getUserCurrency(userId),
+      resolveUserCurrency(this.prisma, userId, userPrefs),
     ]);
 
     return budgets.map((b) => {
@@ -186,22 +185,16 @@ export class BudgetPeriodsService {
         formatted_limit: formatCurrency(limit, currency),
         formatted_spent: formatCurrency(spent, currency),
         formatted_remaining: formatCurrency(remaining, currency),
-        category: b.category
-          ? {
-              ...b.category,
-              created_at: b.category.created_at.toISOString(),
-              updated_at: b.category.updated_at.toISOString(),
-            }
-          : undefined,
+        category: b.category ? serializeCategory(b.category) : undefined,
       };
     });
   }
 
-  async getSummary(userId: string, periodId: string) {
+  async getSummary(userId: string, periodId: string, userPrefs?: { currency?: string }) {
     const period = await this.assertOwnedPeriod(userId, periodId);
 
     const [currency, expenseSum, incomeSum, budgets] = await Promise.all([
-      this.getUserCurrency(userId),
+      resolveUserCurrency(this.prisma, userId, userPrefs),
       this.prisma.transaction.aggregate({
         where: { user_id: userId, budget_period_id: periodId, type: 'expense' },
         _sum: { amount: true },
@@ -267,7 +260,12 @@ export class BudgetPeriodsService {
     };
   }
 
-  async copyBudgetsFromPeriod(userId: string, targetPeriodId: string, sourcePeriodId: string) {
+  async copyBudgetsFromPeriod(
+    userId: string,
+    targetPeriodId: string,
+    sourcePeriodId: string,
+    userPrefs?: { currency?: string },
+  ) {
     if (targetPeriodId === sourcePeriodId) {
       throw new BadRequestException('Kỳ nguồn và kỳ đích phải khác nhau');
     }
@@ -326,14 +324,14 @@ export class BudgetPeriodsService {
       }
     });
 
-    return this.getBudgets(userId, target.id);
+    return this.getBudgets(userId, target.id, userPrefs);
   }
 
-  async getWeeklyAnalytics(userId: string, periodId: string) {
+  async getWeeklyAnalytics(userId: string, periodId: string, userPrefs?: { currency?: string }) {
     const period = await this.assertOwnedPeriod(userId, periodId);
 
     const [currency, transactions] = await Promise.all([
-      this.getUserCurrency(userId),
+      resolveUserCurrency(this.prisma, userId, userPrefs),
       this.prisma.transaction.findMany({
         where: { user_id: userId, budget_period_id: periodId },
         select: {

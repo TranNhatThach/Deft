@@ -14,12 +14,12 @@
         "buildType": "apk"
       },
       "env": {
-        "EXPO_PUBLIC_API_URL": "https://deft-backend-production.up.railway.app"
+        "EXPO_PUBLIC_API_URL": "https://deft-api.zero-labs.online"
       }
     },
     "production": {
       "env": {
-        "EXPO_PUBLIC_API_URL": "https://deft-backend-production.up.railway.app"
+        "EXPO_PUBLIC_API_URL": "https://deft-api.zero-labs.online"
       }
     }
   },

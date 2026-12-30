@@ -18,7 +18,7 @@ import { CreateBudgetPeriodDto } from './dto/create-budget-period.dto';
 import { UpdateBudgetPeriodDto } from './dto/update-budget-period.dto';
 import { CopyBudgetsDto } from './dto/copy-budgets.dto';
 import { UpsertBudgetDto } from '../budgets/dto/upsert-budget.dto';
-import { CurrentUser } from '../common/decorators/current-user.decorator';
+import { CurrentUser, UserPayload } from '../common/decorators/current-user.decorator';
 
 @Controller('budget-periods')
 export class BudgetPeriodsController {
@@ -29,38 +29,38 @@ export class BudgetPeriodsController {
   ) {}
 
   @Get()
-  async findAll(@CurrentUser('userId') userId: string) {
-    return this.budgetPeriodsService.findAll(userId);
+  async findAll(@CurrentUser() user: UserPayload) {
+    return this.budgetPeriodsService.findAll(user.userId, user);
   }
 
   @Get('current')
-  async getCurrent(@CurrentUser('userId') userId: string) {
-    return this.budgetPeriodsService.getCurrent(userId);
+  async getCurrent(@CurrentUser() user: UserPayload) {
+    return this.budgetPeriodsService.getCurrent(user.userId, user);
   }
 
   @Get(':id')
   async findOne(
-    @CurrentUser('userId') userId: string,
+    @CurrentUser() user: UserPayload,
     @Param('id', new ParseUUIDPipe({ version: '4' })) id: string,
   ) {
-    return this.budgetPeriodsService.findOne(userId, id);
+    return this.budgetPeriodsService.findOne(user.userId, id, user);
   }
 
   @Post()
   async create(
-    @CurrentUser('userId') userId: string,
+    @CurrentUser() user: UserPayload,
     @Body() dto: CreateBudgetPeriodDto,
   ) {
-    return this.budgetPeriodsService.create(userId, dto);
+    return this.budgetPeriodsService.create(user.userId, dto, user);
   }
 
   @Patch(':id')
   async update(
-    @CurrentUser('userId') userId: string,
+    @CurrentUser() user: UserPayload,
     @Param('id', new ParseUUIDPipe({ version: '4' })) id: string,
     @Body() dto: UpdateBudgetPeriodDto,
   ) {
-    return this.budgetPeriodsService.update(userId, id, dto);
+    return this.budgetPeriodsService.update(user.userId, id, dto, user);
   }
 
   @Delete(':id')
@@ -74,61 +74,66 @@ export class BudgetPeriodsController {
 
   @Patch(':id/close')
   async closePeriod(
-    @CurrentUser('userId') userId: string,
+    @CurrentUser() user: UserPayload,
     @Param('id', new ParseUUIDPipe({ version: '4' })) id: string,
   ) {
-    return this.budgetPeriodsService.closePeriod(userId, id);
+    return this.budgetPeriodsService.closePeriod(user.userId, id, user);
   }
 
   @Get(':id/budgets')
   async getBudgets(
-    @CurrentUser('userId') userId: string,
+    @CurrentUser() user: UserPayload,
     @Param('id', new ParseUUIDPipe({ version: '4' })) id: string,
   ) {
-    return this.budgetPeriodsService.getBudgets(userId, id);
+    return this.budgetPeriodsService.getBudgets(user.userId, id, user);
   }
 
   @Post(':id/budgets')
   async upsertBudget(
-    @CurrentUser('userId') userId: string,
+    @CurrentUser() user: UserPayload,
     @Param('id', new ParseUUIDPipe({ version: '4' })) id: string,
     @Body() dto: UpsertBudgetDto,
   ) {
-    return this.budgetsService.upsertBudget(userId, id, dto);
+    return this.budgetsService.upsertBudget(user.userId, id, dto, user);
   }
 
   @Post(':id/copy-budgets')
   @Throttle({ default: { limit: 10, ttl: 60000 } })
   async copyBudgets(
-    @CurrentUser('userId') userId: string,
+    @CurrentUser() user: UserPayload,
     @Param('id', new ParseUUIDPipe({ version: '4' })) id: string,
     @Body() dto: CopyBudgetsDto,
   ) {
-    return this.budgetPeriodsService.copyBudgetsFromPeriod(userId, id, dto.source_period_id);
+    return this.budgetPeriodsService.copyBudgetsFromPeriod(
+      user.userId,
+      id,
+      dto.source_period_id,
+      user,
+    );
   }
 
   @Get(':id/summary')
   async getSummary(
-    @CurrentUser('userId') userId: string,
+    @CurrentUser() user: UserPayload,
     @Param('id', new ParseUUIDPipe({ version: '4' })) id: string,
   ) {
-    return this.budgetPeriodsService.getSummary(userId, id);
+    return this.budgetPeriodsService.getSummary(user.userId, id, user);
   }
 
   @Get(':id/weekly-analytics')
   async getWeeklyAnalytics(
-    @CurrentUser('userId') userId: string,
+    @CurrentUser() user: UserPayload,
     @Param('id', new ParseUUIDPipe({ version: '4' })) id: string,
   ) {
-    return this.budgetPeriodsService.getWeeklyAnalytics(userId, id);
+    return this.budgetPeriodsService.getWeeklyAnalytics(user.userId, id, user);
   }
 
   @Get(':id/wrapped')
   @Throttle({ default: { limit: 15, ttl: 60000 } })
   async getWrapped(
-    @CurrentUser('userId') userId: string,
+    @CurrentUser() user: UserPayload,
     @Param('id', new ParseUUIDPipe({ version: '4' })) id: string,
   ) {
-    return this.wrappedService.getWrapped(userId, id);
+    return this.wrappedService.getWrapped(user.userId, id, user);
   }
 }

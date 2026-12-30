@@ -282,7 +282,13 @@ describe('TransactionsService & IncomesController', () => {
         transaction_date: new Date('2026-07-10T00:00:00.000Z'),
       });
 
-      await expect(controller.update('user-1', 'tx-exp', { amount: 500000 })).rejects.toThrow(BadRequestException);
+      await expect(
+        controller.update(
+          { userId: 'user-1', email: 'user-1@deft.app', currency: 'VND', notificationsEnabled: true },
+          'tx-exp',
+          { amount: 500000 },
+        ),
+      ).rejects.toThrow(BadRequestException);
       expect(prismaMock.transaction.findUnique).toHaveBeenCalledTimes(1);
     });
 

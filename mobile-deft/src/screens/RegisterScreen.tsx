@@ -304,6 +304,7 @@ export const RegisterScreen = ({ navigation }: any) => {
               onPress={() => void handleRegister()}
               accessibilityRole="button"
               accessibilityLabel="Đăng ký tài khoản"
+              accessibilityState={{ disabled: isSubmitting || !acceptedTerms }}
             >
               {isSubmitting ? (
                 <ActivityIndicator color="#FFFFFF" />

@@ -3,6 +3,8 @@ import { createParamDecorator, ExecutionContext } from '@nestjs/common';
 export interface UserPayload {
   userId: string;
   email: string;
+  currency?: string;
+  notificationsEnabled?: boolean;
 }
 
 export const CurrentUser = createParamDecorator(

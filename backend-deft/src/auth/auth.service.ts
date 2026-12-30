@@ -20,7 +20,7 @@ import { ForgotPasswordDto } from './dto/forgot-password.dto';
 import { ResetPasswordDto } from './dto/reset-password.dto';
 import { getJwtSecret, parseDurationToMs } from '../config/env.validation';
 import { PRIVACY_POLICY_VERSION } from '../common/constants';
-import { isAdminEmail } from '../admin/admin.util';
+import { serializeUser } from '../common/utils/serializers.util';
 
 const DEFAULT_REFRESH_MS = 7 * 24 * 60 * 60 * 1000;
 const PASSWORD_RESET_TTL_MS = 30 * 60 * 1000; // 30 minutes
@@ -37,19 +37,6 @@ const DEFAULT_CATEGORIES = [
   { name: 'Thu nhập khác', icon: 'trending-up', type: 'income' as const },
 ];
 
-type AuthUserRecord = {
-  id: string;
-  email: string;
-  display_name: string;
-  currency: string;
-  notifications_enabled?: boolean;
-  ui_preferences?: unknown;
-  consent_accepted_at?: Date | null;
-  privacy_policy_version?: string | null;
-  created_at: Date;
-  updated_at: Date;
-};
-
 @Injectable()
 export class AuthService {
   constructor(
@@ -62,22 +49,6 @@ export class AuthService {
 
   private hashToken(token: string): string {
     return crypto.createHash('sha256').update(token).digest('hex');
-  }
-
-  private serializeUser(user: AuthUserRecord) {
-    return {
-      id: user.id,
-      email: user.email,
-      display_name: user.display_name,
-      currency: user.currency,
-      notifications_enabled: user.notifications_enabled ?? true,
-      is_admin: isAdminEmail(user.email, this.configService),
-      ui_preferences: user.ui_preferences ?? null,
-      consent_accepted_at: user.consent_accepted_at ? user.consent_accepted_at.toISOString() : null,
-      privacy_policy_version: user.privacy_policy_version ?? null,
-      created_at: user.created_at.toISOString(),
-      updated_at: user.updated_at.toISOString(),
-    };
   }
 
   private async issueTokenPair(
@@ -165,7 +136,7 @@ export class AuthService {
       return { user: createdUser, tokens: issued };
     });
 
-    return { ...tokens, user: this.serializeUser(user) };
+    return { ...tokens, user: serializeUser(user, this.configService) };
   }
 
   async login(dto: LoginDto, remoteIp?: string) {
@@ -186,7 +157,7 @@ export class AuthService {
     }
 
     const tokens = await this.issueTokenPair(this.prisma, user.id, user.email);
-    return { ...tokens, user: this.serializeUser(user) };
+    return { ...tokens, user: serializeUser(user, this.configService) };
   }
 
   async refresh(dto: RefreshTokenDto) {

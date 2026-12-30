@@ -15,60 +15,60 @@ import { CreateSavingsGoalDto } from './dto/create-savings-goal.dto';
 import { UpdateSavingsGoalDto } from './dto/update-savings-goal.dto';
 import { TopUpSavingsGoalDto } from './dto/top-up-savings-goal.dto';
 import { WithdrawSavingsGoalDto } from './dto/withdraw-savings-goal.dto';
-import { CurrentUser } from '../common/decorators/current-user.decorator';
+import { CurrentUser, UserPayload } from '../common/decorators/current-user.decorator';
 
 @Controller('savings-goals')
 export class SavingsGoalsController {
   constructor(private savingsGoalsService: SavingsGoalsService) {}
 
   @Get()
-  async findAll(@CurrentUser('userId') userId: string) {
-    return this.savingsGoalsService.findAll(userId);
+  async findAll(@CurrentUser() user: UserPayload) {
+    return this.savingsGoalsService.findAll(user.userId, user);
   }
 
   @Get(':id')
   async findOne(
-    @CurrentUser('userId') userId: string,
+    @CurrentUser() user: UserPayload,
     @Param('id', new ParseUUIDPipe({ version: '4' })) id: string,
   ) {
-    return this.savingsGoalsService.findOne(userId, id);
+    return this.savingsGoalsService.findOne(user.userId, id, user);
   }
 
   @Post()
   async create(
-    @CurrentUser('userId') userId: string,
+    @CurrentUser() user: UserPayload,
     @Body() dto: CreateSavingsGoalDto,
   ) {
-    return this.savingsGoalsService.create(userId, dto);
+    return this.savingsGoalsService.create(user.userId, dto, user);
   }
 
   @Patch(':id')
   async update(
-    @CurrentUser('userId') userId: string,
+    @CurrentUser() user: UserPayload,
     @Param('id', new ParseUUIDPipe({ version: '4' })) id: string,
     @Body() dto: UpdateSavingsGoalDto,
   ) {
-    return this.savingsGoalsService.update(userId, id, dto);
+    return this.savingsGoalsService.update(user.userId, id, dto, user);
   }
 
   @Post(':id/top-up')
   @HttpCode(HttpStatus.OK)
   async topUp(
-    @CurrentUser('userId') userId: string,
+    @CurrentUser() user: UserPayload,
     @Param('id', new ParseUUIDPipe({ version: '4' })) id: string,
     @Body() dto: TopUpSavingsGoalDto,
   ) {
-    return this.savingsGoalsService.topUp(userId, id, dto);
+    return this.savingsGoalsService.topUp(user.userId, id, dto, user);
   }
 
   @Post(':id/withdraw')
   @HttpCode(HttpStatus.OK)
   async withdraw(
-    @CurrentUser('userId') userId: string,
+    @CurrentUser() user: UserPayload,
     @Param('id', new ParseUUIDPipe({ version: '4' })) id: string,
     @Body() dto: WithdrawSavingsGoalDto,
   ) {
-    return this.savingsGoalsService.withdraw(userId, id, dto);
+    return this.savingsGoalsService.withdraw(user.userId, id, dto, user);
   }
 
   @Delete(':id')

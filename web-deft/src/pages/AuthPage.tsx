@@ -40,7 +40,7 @@ export const AuthPage: React.FC<AuthPageProps> = ({ mode }) => {
   const [acceptedTerms, setAcceptedTerms] = useState<boolean>(false);
   const [turnstileToken, setTurnstileToken] = useState<string | undefined>(undefined);
   const [turnstileResetKey, setTurnstileResetKey] = useState<number>(0);
-  const [legalDoc, setLegalDoc] = useState<'privacy' | 'terms' | null>(null);
+  const [legalDoc, setLegalDoc] = useState<'privacy' | 'terms' | 'cookies' | null>(null);
 
   const [touched, setTouched] = useState<{
     displayName: boolean;
@@ -261,7 +261,7 @@ export const AuthPage: React.FC<AuthPageProps> = ({ mode }) => {
           </div>
         </div>
 
-        <p className="relative z-10 text-xs text-slate-500">
+        <p className="relative z-10 text-xs text-slate-400">
           Công cụ ghi chép &amp; lập ngân sách cá nhân. Không phải ngân hàng hay ví điện tử.
         </p>
       </aside>

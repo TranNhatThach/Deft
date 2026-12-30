@@ -9,7 +9,7 @@
 ## Live Preview
 
 - **Web App:** https://deft-finance-web.netlify.app
-- **API Health:** https://deft-backend-production.up.railway.app/health
+- **API Health:** https://deft-api.zero-labs.online/health
 
 ---
 

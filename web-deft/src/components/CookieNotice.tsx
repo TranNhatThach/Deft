@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { Link } from 'react-router-dom';
 import { getCookieNoticeAck, setCookieNoticeAck } from '@/utils/storage';
 import { Icon } from './Icon';
 
@@ -45,8 +46,15 @@ export const CookieNotice: React.FC<CookieNoticeProps> = ({
             onClick={onOpenPrivacy}
             className="font-medium text-brand-text underline underline-offset-2 hover:opacity-80"
           >
-            Xem chính sách bảo mật
+            Bảo mật
           </button>
+          {' · '}
+          <Link
+            to="/cookies"
+            className="font-medium text-brand-text underline underline-offset-2 hover:opacity-80"
+          >
+            Cookie
+          </Link>
         </p>
       </div>
       <button

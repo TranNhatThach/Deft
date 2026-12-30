@@ -5,13 +5,15 @@ import {
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
-import { Prisma } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
 import { BudgetAlertsService } from '../common/services/budget-alerts.service';
 import { CreateRecurringTransactionDto } from './dto/create-recurring-transaction.dto';
 import { UpdateRecurringTransactionDto } from './dto/update-recurring-transaction.dto';
 import { formatSignedCurrency } from '../common/utils/currency.util';
 import { formatDateOnly, parseUtcDate, toUtcDateOnly } from '../common/utils/date.util';
+import { resolveUserPreferences, UserPreferences } from '../common/utils/user-prefs.util';
+import { findOpenPeriodForDate } from '../common/utils/budget-period.util';
+import { serializeCategory, serializeTransaction } from '../common/utils/serializers.util';
 
 export function advanceRecurringDate(
   date: Date,
@@ -41,17 +43,6 @@ export class RecurringTransactionsService {
     private budgetAlerts: BudgetAlertsService,
   ) {}
 
-  private async getUserPreferences(userId: string) {
-    const user = await this.prisma.user.findUnique({
-      where: { id: userId },
-      select: { currency: true, notifications_enabled: true },
-    });
-    return {
-      currency: user?.currency || 'VND',
-      notificationsEnabled: user?.notifications_enabled ?? true,
-    };
-  }
-
   private serialize(item: any, currency: string) {
     const amount = Number(item.amount);
     return {
@@ -68,13 +59,7 @@ export class RecurringTransactionsService {
       last_applied_at: item.last_applied_at ? item.last_applied_at.toISOString() : null,
       created_at: item.created_at.toISOString(),
       updated_at: item.updated_at.toISOString(),
-      category: item.category
-        ? {
-            ...item.category,
-            created_at: item.category.created_at.toISOString(),
-            updated_at: item.category.updated_at.toISOString(),
-          }
-        : undefined,
+      category: item.category ? serializeCategory(item.category) : undefined,
     };
   }
 
@@ -92,45 +77,32 @@ export class RecurringTransactionsService {
     return existing;
   }
 
-  private async findOpenPeriodForDate(
-    tx: Prisma.TransactionClient,
-    userId: string,
-    txDate: Date,
-  ) {
-    const dateOnly = toUtcDateOnly(txDate);
-    return tx.budgetPeriod.findFirst({
-      where: {
-        user_id: userId,
-        status: 'open',
-        start_date: { lte: dateOnly },
-        end_date: { gte: dateOnly },
-      },
-      orderBy: { created_at: 'desc' },
-    });
-  }
-
-  async findAll(userId: string) {
+  async findAll(userId: string, userPrefs?: Partial<UserPreferences>) {
     const [items, prefs] = await Promise.all([
       this.prisma.recurringTransaction.findMany({
         where: { user_id: userId },
         include: { category: true },
         orderBy: [{ is_active: 'desc' }, { next_due_date: 'asc' }, { created_at: 'desc' }],
       }),
-      this.getUserPreferences(userId),
+      resolveUserPreferences(this.prisma, userId, userPrefs),
     ]);
     return items.map((item) => this.serialize(item, prefs.currency));
   }
 
-  async findOne(userId: string, id: string) {
+  async findOne(userId: string, id: string, userPrefs?: Partial<UserPreferences>) {
     const [item, prefs] = await Promise.all([
       this.assertOwned(userId, id),
-      this.getUserPreferences(userId),
+      resolveUserPreferences(this.prisma, userId, userPrefs),
     ]);
     return this.serialize(item, prefs.currency);
   }
 
-  async create(userId: string, dto: CreateRecurringTransactionDto) {
-    const prefs = await this.getUserPreferences(userId);
+  async create(
+    userId: string,
+    dto: CreateRecurringTransactionDto,
+    userPrefs?: Partial<UserPreferences>,
+  ) {
+    const prefs = await resolveUserPreferences(this.prisma, userId, userPrefs);
     const nextDue = parseUtcDate(dto.next_due_date, 'next_due_date');
 
     const category = await this.prisma.category.findUnique({
@@ -160,8 +132,13 @@ export class RecurringTransactionsService {
     return this.serialize(created, prefs.currency);
   }
 
-  async update(userId: string, id: string, dto: UpdateRecurringTransactionDto) {
-    const prefs = await this.getUserPreferences(userId);
+  async update(
+    userId: string,
+    id: string,
+    dto: UpdateRecurringTransactionDto,
+    userPrefs?: Partial<UserPreferences>,
+  ) {
+    const prefs = await resolveUserPreferences(this.prisma, userId, userPrefs);
     const existing = await this.assertOwned(userId, id);
 
     const nextType = dto.type ?? existing.type;
@@ -203,8 +180,8 @@ export class RecurringTransactionsService {
     await this.prisma.recurringTransaction.delete({ where: { id } });
   }
 
-  async apply(userId: string, id: string) {
-    const prefs = await this.getUserPreferences(userId);
+  async apply(userId: string, id: string, userPrefs?: Partial<UserPreferences>) {
+    const prefs = await resolveUserPreferences(this.prisma, userId, userPrefs);
 
     const result = await this.prisma.$transaction(async (tx) => {
       const existing = await this.assertOwned(userId, id, tx);
@@ -219,7 +196,7 @@ export class RecurringTransactionsService {
       }
 
       const txDate = toUtcDateOnly(existing.next_due_date);
-      const activePeriod = await this.findOpenPeriodForDate(tx, userId, txDate);
+      const activePeriod = await findOpenPeriodForDate(tx, userId, txDate);
       if (existing.type === 'expense' && !activePeriod) {
         throw new BadRequestException(
           'Không có kỳ ngân sách đang mở cho ngày đến hạn của giao dịch định kỳ này',
@@ -280,24 +257,8 @@ export class RecurringTransactionsService {
       return { transaction, recurring };
     });
 
-    const numAmount = Number(result.transaction.amount);
     return {
-      transaction: {
-        ...result.transaction,
-        amount: numAmount,
-        formatted_amount: formatSignedCurrency(numAmount, result.transaction.type, prefs.currency),
-        currency: prefs.currency,
-        transaction_date: result.transaction.transaction_date.toISOString(),
-        created_at: result.transaction.created_at.toISOString(),
-        updated_at: result.transaction.updated_at.toISOString(),
-        category: result.transaction.category
-          ? {
-              ...result.transaction.category,
-              created_at: result.transaction.category.created_at.toISOString(),
-              updated_at: result.transaction.category.updated_at.toISOString(),
-            }
-          : undefined,
-      },
+      transaction: serializeTransaction(result.transaction, prefs.currency, false),
       recurring: this.serialize(result.recurring, prefs.currency),
     };
   }

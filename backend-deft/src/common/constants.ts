@@ -11,8 +11,8 @@ export const MAX_FINANCIAL_AMOUNT = 999999999999.99;
 export const MIN_FINANCIAL_AMOUNT = 0.01;
 export const MAX_RECEIPT_DATA_URL_LENGTH = 350000;
 export const RECEIPT_DATA_URL_REGEX = /^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+/=]+$/;
-export const PRIVACY_POLICY_VERSION = '2026-12-01';
-export const TERMS_VERSION = '2026-12-01';
+export const PRIVACY_POLICY_VERSION = '2026-12-26';
+export const TERMS_VERSION = '2026-12-26';
 export const BUDGET_THRESHOLDS = [50, 70, 80, 100] as const;
 
 export const STRONG_PASSWORD_REGEX = /^(?=.*[A-Z])(?=.*\d)(?=.*[^A-Za-z0-9]).{8,128}$/;

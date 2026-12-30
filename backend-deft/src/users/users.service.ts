@@ -4,7 +4,7 @@ import { Prisma } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
 import { UpdateUserDto } from './dto/update-user.dto';
 import { formatDateOnly } from '../common/utils/date.util';
-import { isAdminEmail } from '../admin/admin.util';
+import { serializeUser } from '../common/utils/serializers.util';
 
 const SAFE_USER_SELECT = {
   id: true,
@@ -26,28 +26,6 @@ export class UsersService {
     private configService: ConfigService,
   ) {}
 
-  private serializeUser(user: {
-    id: string;
-    email: string;
-    display_name: string;
-    currency: string;
-    notifications_enabled: boolean;
-    ui_preferences?: unknown;
-    consent_accepted_at: Date | null;
-    privacy_policy_version: string | null;
-    created_at: Date;
-    updated_at: Date;
-  }) {
-    return {
-      ...user,
-      is_admin: isAdminEmail(user.email, this.configService),
-      ui_preferences: user.ui_preferences ?? null,
-      consent_accepted_at: user.consent_accepted_at ? user.consent_accepted_at.toISOString() : null,
-      created_at: user.created_at.toISOString(),
-      updated_at: user.updated_at.toISOString(),
-    };
-  }
-
   async getMe(userId: string) {
     const user = await this.prisma.user.findUnique({
       where: { id: userId },
@@ -58,7 +36,7 @@ export class UsersService {
       throw new NotFoundException('Người dùng không tồn tại');
     }
 
-    return this.serializeUser(user);
+    return serializeUser(user, this.configService);
   }
 
   async updateMe(userId: string, dto: UpdateUserDto) {
@@ -93,7 +71,7 @@ export class UsersService {
       select: SAFE_USER_SELECT,
     });
 
-    return this.serializeUser(updated);
+    return serializeUser(updated, this.configService);
   }
 
   async deleteMe(userId: string): Promise<void> {
@@ -155,7 +133,7 @@ export class UsersService {
 
     return {
       exported_at: new Date().toISOString(),
-      user: this.serializeUser(user),
+      user: serializeUser(user, this.configService),
       categories: categories.map((c) => ({
         ...c,
         created_at: c.created_at.toISOString(),

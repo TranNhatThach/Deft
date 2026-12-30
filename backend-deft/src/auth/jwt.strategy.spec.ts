@@ -18,13 +18,39 @@ describe('JwtStrategy', () => {
     strategy = new JwtStrategy(configMock, prismaMock as unknown as PrismaService);
   });
 
-  it('returns userId and email using minimal select without password_hash (happy path)', async () => {
-    prismaMock.user.findUnique.mockResolvedValue({ id: 'u-1', email: 'a@deft.app' });
+  it('returns userId, email, currency, and notificationsEnabled using minimal select without password_hash (happy path)', async () => {
+    prismaMock.user.findUnique.mockResolvedValue({
+      id: 'u-1',
+      email: 'a@deft.app',
+      currency: 'USD',
+      notifications_enabled: false,
+    });
     const result = await strategy.validate({ sub: 'u-1', email: 'a@deft.app' });
-    expect(result).toEqual({ userId: 'u-1', email: 'a@deft.app' });
+    expect(result).toEqual({
+      userId: 'u-1',
+      email: 'a@deft.app',
+      currency: 'USD',
+      notificationsEnabled: false,
+    });
     expect(prismaMock.user.findUnique).toHaveBeenCalledWith({
       where: { id: 'u-1' },
-      select: { id: true, email: true },
+      select: { id: true, email: true, currency: true, notifications_enabled: true },
+    });
+  });
+
+  it('defaults currency to VND and notificationsEnabled to true when DB fields are empty/nullish', async () => {
+    prismaMock.user.findUnique.mockResolvedValue({
+      id: 'u-2',
+      email: 'b@deft.app',
+      currency: '',
+      notifications_enabled: null,
+    });
+    const result = await strategy.validate({ sub: 'u-2', email: 'b@deft.app' });
+    expect(result).toEqual({
+      userId: 'u-2',
+      email: 'b@deft.app',
+      currency: 'VND',
+      notificationsEnabled: true,
     });
   });
 

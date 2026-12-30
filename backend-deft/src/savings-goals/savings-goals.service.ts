@@ -14,6 +14,12 @@ import { WithdrawSavingsGoalDto } from './dto/withdraw-savings-goal.dto';
 import { formatCurrency } from '../common/utils/currency.util';
 import { formatDateOnly, parseUtcDate, toUtcDateOnly } from '../common/utils/date.util';
 import { MAX_FINANCIAL_AMOUNT } from '../common/constants';
+import {
+  resolveUserCurrency,
+  resolveUserPreferences,
+  UserPreferences,
+} from '../common/utils/user-prefs.util';
+import { findOpenPeriodForDate } from '../common/utils/budget-period.util';
 
 @Injectable()
 export class SavingsGoalsService {
@@ -21,22 +27,6 @@ export class SavingsGoalsService {
     private prisma: PrismaService,
     private budgetAlerts: BudgetAlertsService,
   ) {}
-
-  private async getUserPreferences(userId: string) {
-    const user = await this.prisma.user.findUnique({
-      where: { id: userId },
-      select: { currency: true, notifications_enabled: true },
-    });
-    return {
-      currency: user?.currency || 'VND',
-      notificationsEnabled: user?.notifications_enabled ?? true,
-    };
-  }
-
-  private async getUserCurrency(userId: string): Promise<string> {
-    const prefs = await this.getUserPreferences(userId);
-    return prefs.currency;
-  }
 
   private serializeGoal(goal: any, currency: string) {
     const target = Number(goal.target_amount);
@@ -72,23 +62,6 @@ export class SavingsGoalsService {
     return goal;
   }
 
-  private async findOpenPeriodForDate(
-    tx: Prisma.TransactionClient,
-    userId: string,
-    txDate: Date,
-  ) {
-    const dateOnly = toUtcDateOnly(txDate);
-    return tx.budgetPeriod.findFirst({
-      where: {
-        user_id: userId,
-        status: 'open',
-        start_date: { lte: dateOnly },
-        end_date: { gte: dateOnly },
-      },
-      orderBy: { created_at: 'desc' },
-    });
-  }
-
   private async recordGoalTransaction(
     tx: Prisma.TransactionClient,
     params: {
@@ -118,7 +91,7 @@ export class SavingsGoalsService {
     }
 
     const today = toUtcDateOnly(new Date());
-    const activePeriod = await this.findOpenPeriodForDate(tx, params.userId, today);
+    const activePeriod = await findOpenPeriodForDate(tx, params.userId, today);
     if (params.type === 'expense' && !activePeriod) {
       throw new BadRequestException('Không có kỳ ngân sách đang mở để ghi nhận giao dịch nạp mục tiêu');
     }
@@ -150,27 +123,31 @@ export class SavingsGoalsService {
     }
   }
 
-  async findAll(userId: string) {
+  async findAll(userId: string, userPrefs?: Partial<UserPreferences>) {
     const [goals, currency] = await Promise.all([
       this.prisma.savingsGoal.findMany({
         where: { user_id: userId },
         orderBy: { created_at: 'desc' },
       }),
-      this.getUserCurrency(userId),
+      resolveUserCurrency(this.prisma, userId, userPrefs),
     ]);
     return goals.map((g) => this.serializeGoal(g, currency));
   }
 
-  async findOne(userId: string, id: string) {
+  async findOne(userId: string, id: string, userPrefs?: Partial<UserPreferences>) {
     const [goal, currency] = await Promise.all([
       this.assertOwnedGoal(userId, id),
-      this.getUserCurrency(userId),
+      resolveUserCurrency(this.prisma, userId, userPrefs),
     ]);
     return this.serializeGoal(goal, currency);
   }
 
-  async create(userId: string, dto: CreateSavingsGoalDto) {
-    const currency = await this.getUserCurrency(userId);
+  async create(
+    userId: string,
+    dto: CreateSavingsGoalDto,
+    userPrefs?: Partial<UserPreferences>,
+  ) {
+    const currency = await resolveUserCurrency(this.prisma, userId, userPrefs);
     const deadline = dto.deadline ? parseUtcDate(dto.deadline, 'deadline') : null;
 
     const goal = await this.prisma.savingsGoal.create({
@@ -185,9 +162,14 @@ export class SavingsGoalsService {
     return this.serializeGoal(goal, currency);
   }
 
-  async update(userId: string, id: string, dto: UpdateSavingsGoalDto) {
+  async update(
+    userId: string,
+    id: string,
+    dto: UpdateSavingsGoalDto,
+    userPrefs?: Partial<UserPreferences>,
+  ) {
     await this.assertOwnedGoal(userId, id);
-    const currency = await this.getUserCurrency(userId);
+    const currency = await resolveUserCurrency(this.prisma, userId, userPrefs);
 
     let deadlinePatch: Date | null | undefined = undefined;
     if (dto.deadline === null) {
@@ -207,8 +189,13 @@ export class SavingsGoalsService {
     return this.serializeGoal(updated, currency);
   }
 
-  async topUp(userId: string, id: string, dto: TopUpSavingsGoalDto) {
-    const prefs = await this.getUserPreferences(userId);
+  async topUp(
+    userId: string,
+    id: string,
+    dto: TopUpSavingsGoalDto,
+    userPrefs?: Partial<UserPreferences>,
+  ) {
+    const prefs = await resolveUserPreferences(this.prisma, userId, userPrefs);
 
     const updated = await this.prisma.$transaction(async (tx) => {
       const existing = await this.assertOwnedGoal(userId, id, tx);
@@ -239,8 +226,13 @@ export class SavingsGoalsService {
     return this.serializeGoal(updated, prefs.currency);
   }
 
-  async withdraw(userId: string, id: string, dto: WithdrawSavingsGoalDto) {
-    const prefs = await this.getUserPreferences(userId);
+  async withdraw(
+    userId: string,
+    id: string,
+    dto: WithdrawSavingsGoalDto,
+    userPrefs?: Partial<UserPreferences>,
+  ) {
+    const prefs = await resolveUserPreferences(this.prisma, userId, userPrefs);
 
     const updated = await this.prisma.$transaction(async (tx) => {
       const existing = await this.assertOwnedGoal(userId, id, tx);

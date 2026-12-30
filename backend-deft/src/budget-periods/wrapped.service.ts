@@ -2,6 +2,8 @@ import { ForbiddenException, Injectable, Logger, NotFoundException } from '@nest
 import { ConfigService } from '@nestjs/config';
 import { PrismaService } from '../prisma/prisma.service';
 import { formatDateOnly } from '../common/utils/date.util';
+import { resolveUserCurrency } from '../common/utils/user-prefs.util';
+import { TtlCache } from '../common/utils/ttl-cache';
 
 export type WrappedVariant = 'festival-pass' | 'collage-zine' | 'blind-box' | 'cobalt-pulse';
 export type WrappedTone = 'encouraging' | 'playful' | 'gentle';
@@ -15,11 +17,6 @@ export interface WrappedCopyPayload {
   next_challenge: string;
   tone: WrappedTone;
   source: 'ai' | 'rule';
-}
-
-interface CacheEntry {
-  expiresAt: number;
-  copy: WrappedCopyPayload;
 }
 
 const WRAPPED_VARIANTS: WrappedVariant[] = [
@@ -157,20 +154,15 @@ function buildRuleCopy(args: {
 @Injectable()
 export class WrappedService {
   private readonly logger = new Logger(WrappedService.name);
-  private readonly copyCache = new Map<string, CacheEntry>();
+  private readonly copyCache = new TtlCache<string, WrappedCopyPayload>({
+    ttlMs: CACHE_TTL_MS,
+    maxEntries: CACHE_MAX_ENTRIES,
+  });
 
   constructor(
     private readonly prisma: PrismaService,
     private readonly configService: ConfigService,
   ) {}
-
-  private setCache(key: string, copy: WrappedCopyPayload) {
-    if (this.copyCache.size >= CACHE_MAX_ENTRIES) {
-      const oldestKey = this.copyCache.keys().next().value;
-      if (oldestKey) this.copyCache.delete(oldestKey);
-    }
-    this.copyCache.set(key, { expiresAt: Date.now() + CACHE_TTL_MS, copy });
-  }
 
   private async tryGenerateAiCopy(input: {
     rank: WrappedRank;
@@ -252,7 +244,7 @@ export class WrappedService {
     }
   }
 
-  async getWrapped(userId: string, periodId: string) {
+  async getWrapped(userId: string, periodId: string, userPrefs?: { currency?: string }) {
     const period = await this.prisma.budgetPeriod.findUnique({ where: { id: periodId } });
     if (!period) {
       throw new NotFoundException('Kỳ ngân sách không tồn tại');
@@ -261,11 +253,8 @@ export class WrappedService {
       throw new ForbiddenException('Bạn không có quyền xem báo cáo kỳ ngân sách này');
     }
 
-    const [user, transactions, goals] = await Promise.all([
-      this.prisma.user.findUnique({
-        where: { id: userId },
-        select: { currency: true },
-      }),
+    const [currency, transactions, goals] = await Promise.all([
+      resolveUserCurrency(this.prisma, userId, userPrefs),
       this.prisma.transaction.findMany({
         where: { user_id: userId, budget_period_id: periodId },
         select: {
@@ -403,12 +392,7 @@ export class WrappedService {
           : 'playful';
 
     const cacheKey = `${userId}:${periodId}:${transactions.length}:${Math.round(totalSpent)}:${rank}`;
-    const cached = this.copyCache.get(cacheKey);
-    let copy: WrappedCopyPayload;
-
-    if (cached && cached.expiresAt > Date.now()) {
-      copy = cached.copy;
-    } else {
+    const copy = await this.copyCache.getOrCompute(cacheKey, async () => {
       const aiCopy = await this.tryGenerateAiCopy({
         rank,
         percentUsed,
@@ -427,7 +411,7 @@ export class WrappedService {
       });
 
       const seed = transactions.length + periodId.charCodeAt(0) + Math.round(percentUsed);
-      copy =
+      return (
         aiCopy ??
         buildRuleCopy({
           seed,
@@ -440,10 +424,9 @@ export class WrappedService {
           percentUsed,
           weekendRatio: weekendVsWeekdayRatio,
           topGoalName: topGoal?.name ?? null,
-        });
-
-      this.setCache(cacheKey, copy);
-    }
+        })
+      );
+    });
 
     return {
       period: {
@@ -453,7 +436,7 @@ export class WrappedService {
         status: period.status,
         total_limit: totalLimit,
       },
-      currency: user?.currency ?? 'VND',
+      currency,
       metrics: {
         total_spent: Math.round(totalSpent * 100) / 100,
         total_income: Math.round(totalIncome * 100) / 100,

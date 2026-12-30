@@ -1,1 +1,2 @@
-/* /index.html 200
+# Cloudflare Pages handles SPA fallback to /index.html automatically when no 404.html exists.
+# Netlify SPA fallback is configured separately in web-deft/netlify.toml.

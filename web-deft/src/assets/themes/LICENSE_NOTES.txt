@@ -1,0 +1,14 @@
+DEFT Theme Backdrop Assets — Provenance & License Notes
+========================================================
+Files:
+- autumn-study.webp
+- cute-pastel.webp
+- cute-pastel-mobile.webp
+- spring-blossom.webp
+- winter-frost.webp
+- winter-frost-mobile.webp
+
+Provenance: Original project theme backdrop assets created specifically for DEFT (no third-party stock photography or competitor artwork).
+Fonts: Inter and Nunito (SIL Open Font License 1.1) loaded via Google Fonts CDN; consider self-hosting before strict EU/GDPR expansion.
+Icons: lucide-react / lucide-react-native (ISC License) and original inline SVG icons authored for DEFT.
+Audio: Original procedural Web Audio synthesizer tracks (web-deft/src/audio/tracks.ts) — zero copyrighted recordings.

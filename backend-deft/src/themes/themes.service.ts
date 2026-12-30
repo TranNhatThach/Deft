@@ -6,8 +6,11 @@ import {
   UpdatePublishedThemeStatusDto,
   UpsertPublishedThemeDto,
 } from './dto/published-theme.dto';
+import { TtlCache } from '../common/utils/ttl-cache';
+import { logAuditEvent } from '../common/utils/audit-logger.util';
 
 const MAX_MANIFEST_BYTES = 32 * 1024;
+const PUBLIC_THEMES_CACHE_TTL_MS = 60_000;
 const FORBIDDEN_KEYS = new Set(['__proto__', 'constructor', 'prototype']);
 const UNSAFE_VALUE_RE = /(javascript:|data:text\/html|<script|on\w+\s*=)/i;
 
@@ -45,8 +48,16 @@ function assertSafeManifest(value: unknown, depth = 0): void {
 @Injectable()
 export class ThemesService {
   private readonly logger = new Logger(ThemesService.name);
+  private readonly publicCache = new TtlCache<
+    string,
+    { data: ReturnType<ThemesService['serialize']>[] }
+  >({ ttlMs: PUBLIC_THEMES_CACHE_TTL_MS, maxEntries: 1 });
 
   constructor(private readonly prisma: PrismaService) {}
+
+  invalidatePublicCache(): void {
+    this.publicCache.invalidate('public');
+  }
 
   private serialize(row: {
     id: string;
@@ -72,24 +83,18 @@ export class ThemesService {
   }
 
   private logAudit(action: string, actorId: string, details: Record<string, unknown>) {
-    this.logger.log(
-      JSON.stringify({
-        audit: true,
-        action,
-        actor_id: actorId,
-        ...details,
-        timestamp: new Date().toISOString(),
-      }),
-    );
+    logAuditEvent(this.logger, action, actorId, details);
   }
 
   async listPublic() {
-    const rows = await this.prisma.publishedTheme.findMany({
-      where: { status: 'published' },
-      orderBy: { updated_at: 'desc' },
-      take: 24,
+    return this.publicCache.getOrCompute('public', async () => {
+      const rows = await this.prisma.publishedTheme.findMany({
+        where: { status: 'published' },
+        orderBy: { updated_at: 'desc' },
+        take: 24,
+      });
+      return { data: rows.map((r) => this.serialize(r)) };
     });
-    return { data: rows.map((r) => this.serialize(r)) };
   }
 
   async listAllAdmin() {
@@ -133,6 +138,7 @@ export class ThemesService {
       },
     });
 
+    this.invalidatePublicCache();
     this.logAudit('theme.upsert', actorId, { target_id: dto.id, status });
     return this.serialize(row);
   }
@@ -154,6 +160,7 @@ export class ThemesService {
       },
     });
 
+    this.invalidatePublicCache();
     this.logAudit('theme.status_update', actorId, {
       target_id: id,
       from_status: existing.status,
@@ -172,6 +179,7 @@ export class ThemesService {
     }
 
     await this.prisma.publishedTheme.delete({ where: { id } });
+    this.invalidatePublicCache();
     this.logAudit('theme.delete', actorId, { target_id: id });
     return { deleted: true, id };
   }

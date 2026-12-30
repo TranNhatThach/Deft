@@ -33,6 +33,9 @@ const SettingsPage = lazy(() =>
 const AdminPage = lazy(() =>
   import('@/pages/AdminPage').then((m) => ({ default: m.AdminPage })),
 );
+const LegalPage = lazy(() =>
+  import('@/pages/LegalPage').then((m) => ({ default: m.LegalPage })),
+);
 
 const PageFallback: React.FC = () => (
   <div className="space-y-4">
@@ -83,6 +86,30 @@ export const App: React.FC = () => (
                 <Routes>
                   <Route path="/login" element={<AuthPage mode="login" />} />
                   <Route path="/register" element={<AuthPage mode="register" />} />
+                  <Route
+                    path="/privacy"
+                    element={
+                      <Suspense fallback={<PageFallback />}>
+                        <LegalPage docKey="privacy" />
+                      </Suspense>
+                    }
+                  />
+                  <Route
+                    path="/terms"
+                    element={
+                      <Suspense fallback={<PageFallback />}>
+                        <LegalPage docKey="terms" />
+                      </Suspense>
+                    }
+                  />
+                  <Route
+                    path="/cookies"
+                    element={
+                      <Suspense fallback={<PageFallback />}>
+                        <LegalPage docKey="cookies" />
+                      </Suspense>
+                    }
+                  />
                   <Route
                     path="/"
                     element={

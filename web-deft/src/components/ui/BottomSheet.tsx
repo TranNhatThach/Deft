@@ -1,5 +1,6 @@
 import React, { useEffect } from 'react';
 import { Icon } from '@/components/Icon';
+import { useFocusTrap } from '@/hooks/useFocusTrap';
 
 interface BottomSheetProps {
   open: boolean;
@@ -21,6 +22,8 @@ export const BottomSheet: React.FC<BottomSheetProps> = ({
   titleId = 'bottom-sheet-title',
   children,
 }) => {
+  const panelRef = useFocusTrap<HTMLElement>(open);
+
   useEffect(() => {
     if (!open) return;
     const prevOverflow = document.body.style.overflow;
@@ -49,7 +52,7 @@ export const BottomSheet: React.FC<BottomSheetProps> = ({
         onClick={onClose}
         aria-hidden="true"
       />
-      <aside className="sheet-elevated relative z-10 flex max-h-[92dvh] w-full animate-[deftSlideUp_200ms_ease-out] flex-col rounded-t-2xl border-t border-hairline bg-surface md:h-full md:max-h-none md:max-w-[460px] md:animate-[deftSlideInRight_180ms_ease-out] md:rounded-none md:border-l md:border-t-0 md:shadow-2xl">
+      <aside ref={panelRef} className="sheet-elevated relative z-10 flex max-h-[92dvh] w-full animate-[deftSlideUp_200ms_ease-out] flex-col rounded-t-2xl border-t border-hairline bg-surface md:h-full md:max-h-none md:max-w-[460px] md:animate-[deftSlideInRight_180ms_ease-out] md:rounded-none md:border-l md:border-t-0 md:shadow-2xl">
         {/* Mobile drag handle indicator */}
         <div className="flex justify-center pt-2.5 pb-1 md:hidden" aria-hidden="true">
           <span className="h-1 w-10 rounded-full bg-hairline" />

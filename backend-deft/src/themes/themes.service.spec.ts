@@ -97,4 +97,82 @@ describe('ThemesService (Global Theme Publishing & Security)', () => {
     );
     await expect(service.remove('u-admin', 'missing-theme')).rejects.toThrow(NotFoundException);
   });
+
+  describe('listPublic caching', () => {
+    const sampleRow = (id: string) => {
+      const now = new Date('2026-12-25T12:00:00Z');
+      return {
+        id,
+        name: `Theme ${id}`,
+        status: 'published',
+        manifest: { schemaVersion: 2 },
+        published_at: now,
+        created_at: now,
+        updated_at: now,
+      };
+    };
+
+    it('caches listPublic within 60s TTL and refetches after expiration', async () => {
+      let fakeNow = 1_700_000_000_000;
+      const nowSpy = jest.spyOn(Date, 'now').mockImplementation(() => fakeNow);
+      prismaMock.publishedTheme.findMany.mockResolvedValue([sampleRow('t1')]);
+
+      const first = await service.listPublic();
+      fakeNow += 30_000;
+      const second = await service.listPublic();
+      expect(second).toBe(first);
+      expect(prismaMock.publishedTheme.findMany).toHaveBeenCalledTimes(1);
+
+      fakeNow += 35_000; // total 65s > 60s TTL
+      prismaMock.publishedTheme.findMany.mockResolvedValue([sampleRow('t2')]);
+      const third = await service.listPublic();
+      expect(third.data[0].id).toBe('t2');
+      expect(prismaMock.publishedTheme.findMany).toHaveBeenCalledTimes(2);
+      nowSpy.mockRestore();
+    });
+
+    it('invalidates public cache after upsert, updateStatus, and remove', async () => {
+      const spy = jest.spyOn(Logger.prototype, 'log').mockImplementation(() => undefined);
+      prismaMock.publishedTheme.findMany.mockResolvedValue([sampleRow('t1')]);
+      await service.listPublic();
+      expect(prismaMock.publishedTheme.findMany).toHaveBeenCalledTimes(1);
+
+      prismaMock.publishedTheme.upsert.mockResolvedValue(sampleRow('t1'));
+      await service.upsert('u-admin', {
+        id: 't1',
+        name: 'Theme t1',
+        status: 'published',
+        manifest: { schemaVersion: 2 },
+      });
+      await service.listPublic();
+      expect(prismaMock.publishedTheme.findMany).toHaveBeenCalledTimes(2);
+
+      prismaMock.publishedTheme.findUnique.mockResolvedValue(sampleRow('t1'));
+      prismaMock.publishedTheme.update.mockResolvedValue(sampleRow('t1'));
+      await service.updateStatus('u-admin', 't1', { status: 'draft' });
+      await service.listPublic();
+      expect(prismaMock.publishedTheme.findMany).toHaveBeenCalledTimes(3);
+
+      prismaMock.publishedTheme.delete.mockResolvedValue(sampleRow('t1'));
+      await service.remove('u-admin', 't1');
+      await service.listPublic();
+      expect(prismaMock.publishedTheme.findMany).toHaveBeenCalledTimes(4);
+      spy.mockRestore();
+    });
+
+    it('coalesces concurrent listPublic calls and does not cache DB errors', async () => {
+      prismaMock.publishedTheme.findMany.mockResolvedValueOnce([sampleRow('t1')]);
+      const [a, b] = await Promise.all([service.listPublic(), service.listPublic()]);
+      expect(a).toEqual(b);
+      expect(prismaMock.publishedTheme.findMany).toHaveBeenCalledTimes(1);
+
+      service.invalidatePublicCache();
+      prismaMock.publishedTheme.findMany.mockRejectedValueOnce(new Error('DB down'));
+      await expect(service.listPublic()).rejects.toThrow('DB down');
+
+      prismaMock.publishedTheme.findMany.mockResolvedValueOnce([sampleRow('recovered')]);
+      const recovered = await service.listPublic();
+      expect(recovered.data[0].id).toBe('recovered');
+    });
+  });
 });

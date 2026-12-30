@@ -21,11 +21,16 @@ export class JwtStrategy extends PassportStrategy(Strategy) {
   async validate(payload: { sub: string; email: string }) {
     const user = await this.prisma.user.findUnique({
       where: { id: payload.sub },
-      select: { id: true, email: true },
+      select: { id: true, email: true, currency: true, notifications_enabled: true },
     });
     if (!user) {
       throw new UnauthorizedException('Người dùng không tồn tại hoặc đã bị đăng xuất');
     }
-    return { userId: user.id, email: user.email };
+    return {
+      userId: user.id,
+      email: user.email,
+      currency: user.currency || 'VND',
+      notificationsEnabled: user.notifications_enabled ?? true,
+    };
   }
 }

@@ -227,6 +227,41 @@
   }
 }
 
+/* WCAG 2.1 AA (>= 4.5:1) semantic text colors while keeping bg-* bars vivid */
+@layer utilities {
+  .text-safe {
+    color: #047857;
+  }
+  .text-caution {
+    color: #b45309;
+  }
+  .text-warning {
+    color: #c2410c;
+  }
+  .text-severe {
+    color: #dc2626;
+  }
+  .text-exceeded {
+    color: #be123c;
+  }
+
+  .dark .text-safe {
+    color: #34d399;
+  }
+  .dark .text-caution {
+    color: #fbbf24;
+  }
+  .dark .text-warning {
+    color: #fb923c;
+  }
+  .dark .text-severe {
+    color: #f87171;
+  }
+  .dark .text-exceeded {
+    color: #fb7185;
+  }
+}
+
 .tabular-nums {
   font-variant-numeric: tabular-nums;
 }

@@ -10,6 +10,8 @@ import { UpsertBudgetDto } from './dto/upsert-budget.dto';
 import { UpdateBudgetDto } from './dto/update-budget.dto';
 import { CreateBudgetDto } from './dto/create-budget.dto';
 import { formatCurrency } from '../common/utils/currency.util';
+import { resolveUserPreferences, UserPreferences } from '../common/utils/user-prefs.util';
+import { serializeCategory } from '../common/utils/serializers.util';
 
 @Injectable()
 export class BudgetsService {
@@ -17,17 +19,6 @@ export class BudgetsService {
     private prisma: PrismaService,
     private budgetAlerts: BudgetAlertsService,
   ) {}
-
-  private async getUserPreferences(userId: string) {
-    const user = await this.prisma.user.findUnique({
-      where: { id: userId },
-      select: { currency: true, notifications_enabled: true },
-    });
-    return {
-      currency: user?.currency || 'VND',
-      notificationsEnabled: user?.notifications_enabled ?? true,
-    };
-  }
 
   private serializeBudget(budget: any, currency: string) {
     const limit = Number(budget.limit_amount);
@@ -46,23 +37,17 @@ export class BudgetsService {
       formatted_remaining: formatCurrency(remaining, currency),
       ...(budget.created_at ? { created_at: budget.created_at.toISOString() } : {}),
       ...(budget.updated_at ? { updated_at: budget.updated_at.toISOString() } : {}),
-      category: budget.category
-        ? {
-            ...budget.category,
-            created_at: budget.category.created_at.toISOString(),
-            updated_at: budget.category.updated_at.toISOString(),
-          }
-        : undefined,
+      category: budget.category ? serializeCategory(budget.category) : undefined,
     };
   }
 
-  async findOne(userId: string, id: string) {
+  async findOne(userId: string, id: string, userPrefs?: Partial<UserPreferences>) {
     const [budget, prefs] = await Promise.all([
       this.prisma.budget.findUnique({
         where: { id },
         include: { budget_period: true, category: true },
       }),
-      this.getUserPreferences(userId),
+      resolveUserPreferences(this.prisma, userId, userPrefs),
     ]);
 
     if (!budget) {
@@ -75,18 +60,28 @@ export class BudgetsService {
     return this.serializeBudget(budget, prefs.currency);
   }
 
-  async createBudget(userId: string, dto: CreateBudgetDto) {
-    return this.upsertBudget(userId, dto.budget_period_id, {
-      category_id: dto.category_id,
-      limit_amount: dto.limit_amount,
-    });
+  async createBudget(userId: string, dto: CreateBudgetDto, userPrefs?: Partial<UserPreferences>) {
+    return this.upsertBudget(
+      userId,
+      dto.budget_period_id,
+      {
+        category_id: dto.category_id,
+        limit_amount: dto.limit_amount,
+      },
+      userPrefs,
+    );
   }
 
-  async upsertBudget(userId: string, periodId: string, dto: UpsertBudgetDto) {
+  async upsertBudget(
+    userId: string,
+    periodId: string,
+    dto: UpsertBudgetDto,
+    userPrefs?: Partial<UserPreferences>,
+  ) {
     const [period, category, prefs] = await Promise.all([
       this.prisma.budgetPeriod.findUnique({ where: { id: periodId } }),
       this.prisma.category.findUnique({ where: { id: dto.category_id } }),
-      this.getUserPreferences(userId),
+      resolveUserPreferences(this.prisma, userId, userPrefs),
     ]);
 
     if (!period) {
@@ -150,13 +145,18 @@ export class BudgetsService {
     return this.serializeBudget(budget, prefs.currency);
   }
 
-  async updateBudget(userId: string, id: string, dto: UpdateBudgetDto) {
+  async updateBudget(
+    userId: string,
+    id: string,
+    dto: UpdateBudgetDto,
+    userPrefs?: Partial<UserPreferences>,
+  ) {
     const [budget, prefs] = await Promise.all([
       this.prisma.budget.findUnique({
         where: { id },
         include: { budget_period: true, category: true },
       }),
-      this.getUserPreferences(userId),
+      resolveUserPreferences(this.prisma, userId, userPrefs),
     ]);
 
     if (!budget) {

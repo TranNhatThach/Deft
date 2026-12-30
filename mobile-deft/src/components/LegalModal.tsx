@@ -19,38 +19,42 @@ interface LegalModalProps {
 const PRIVACY_SECTIONS = [
   {
     title: '1. Dữ liệu chúng tôi thu thập',
-    body: 'Deft Finance chỉ thu thập các thông tin tối thiểu để cung cấp dịch vụ theo dõi ngân sách cá nhân: email, tên hiển thị, đơn vị tiền tệ, danh mục, kỳ ngân sách, giao dịch, mục tiêu tiết kiệm và thông báo ngưỡng chi tiêu. Ứng dụng không thu thập danh bạ, vị trí hay thông tin tài khoản ngân hàng.',
+    body: 'Deft Finance chỉ thu thập các thông tin tối thiểu để cung cấp dịch vụ theo dõi ngân sách cá nhân: email, tên hiển thị, đơn vị tiền tệ, danh mục, kỳ ngân sách, giao dịch (và ảnh hóa đơn đính kèm nếu có), mục tiêu tiết kiệm, thông báo ngưỡng và nội dung góp ý bạn chủ động gửi. Ứng dụng không thu thập danh bạ, vị trí hay mật khẩu tài khoản ngân hàng.',
   },
   {
-    title: '2. Mục đích xử lý dữ liệu',
-    body: 'Dữ liệu chỉ được sử dụng để xác thực tài khoản, đồng bộ giao dịch và hạn mức ngân sách của riêng bạn, tạo cảnh báo ngưỡng chi tiêu và hiển thị thống kê cá nhân. Chúng tôi không bán hoặc chia sẻ dữ liệu tài chính cá nhân cho bên thứ ba vì mục đích quảng cáo.',
+    title: '2. Mục đích xử lý dữ liệu & AI (DEFT Wrapped)',
+    body: 'Dữ liệu chỉ được sử dụng để xác thực tài khoản, đồng bộ giao dịch và hạn mức ngân sách của riêng bạn, tạo cảnh báo ngưỡng và thống kê cá nhân. Nếu máy chủ bật tùy chọn Gemini API cho DEFT Wrapped, chỉ số liệu tổng hợp ẩn danh được gửi (không gửi email, tên, ghi chú giao dịch hay ảnh hóa đơn) và luôn gắn nhãn rõ ràng.',
   },
   {
-    title: '3. Bảo vệ dữ liệu',
-    body: 'Mật khẩu được băm bằng bcrypt và token làm mới được lưu trữ dưới dạng băm SHA-256 trên máy chủ. Dữ liệu từng người dùng được tách biệt theo định danh tài khoản đã xác thực.',
+    title: '3. Bên thứ ba xử lý dữ liệu (Sub-processors)',
+    body: 'Để vận hành kỹ thuật, dữ liệu cần thiết đi qua: Railway & PostgreSQL (máy chủ & CSDL, khu vực ams), Cloudflare (CDN/bảo vệ bot tùy chọn), Resend (email đặt lại mật khẩu & cảnh báo góp ý), và Google Gemini API (tùy chọn, ẩn danh). Chúng tôi không bán dữ liệu cá nhân và không nhúng SDK quảng cáo/tracking.',
   },
   {
-    title: '4. Quyền của người dùng (Nghị định 13/2023/NĐ-CP & GDPR)',
-    body: 'Bạn có quyền xem, chỉnh sửa hồ sơ, xuất toàn bộ dữ liệu cá nhân (mục Cài đặt -> Xuất dữ liệu cá nhân) và yêu cầu xóa vĩnh viễn tài khoản cùng toàn bộ dữ liệu liên quan bất cứ lúc nào (mục Cài đặt -> Xóa tài khoản).',
+    title: '4. Bảo vệ dữ liệu & bộ nhớ thiết bị',
+    body: 'Mật khẩu được băm bằng bcrypt và token làm mới được băm SHA-256 trên máy chủ. Trên thiết bị, token phiên lưu trong SecureStore và chỉ tùy chọn giao diện/thông tin hồ sơ cơ bản lưu trong AsyncStorage.',
+  },
+  {
+    title: '5. Quyền người dùng & liên hệ (bản Beta)',
+    body: 'Theo Nghị định 13/2023/NĐ-CP & GDPR, bạn có quyền xem, sửa, xuất dữ liệu JSON (Cài đặt -> Xuất dữ liệu cá nhân) và xóa vĩnh viễn tài khoản cùng toàn bộ dữ liệu liên quan (Cài đặt -> Xóa tài khoản). Trong giai đoạn Beta do Nhóm phát triển DEFT vận hành, vui lòng liên hệ qua mục Góp ý trong ứng dụng; thông tin pháp nhân chính thức sẽ được cập nhật trước khi phát hành thương mại.',
   },
 ];
 
 const TERMS_SECTIONS = [
   {
     title: '1. Phạm vi dịch vụ',
-    body: 'Deft Finance là công cụ hỗ trợ ghi chép và theo dõi ngân sách cá nhân. Ứng dụng không phải ví điện tử, không cung cấp dịch vụ trung gian thanh toán, chuyển tiền hay tư vấn đầu tư tài chính.',
+    body: 'Deft Finance là công cụ hỗ trợ ghi chép và theo dõi ngân sách cá nhân (giai đoạn Beta miễn phí). Ứng dụng không phải ví điện tử, không cung cấp dịch vụ trung gian thanh toán, chuyển tiền hay tư vấn đầu tư tài chính.',
   },
   {
-    title: '2. Trách nhiệm tài khoản',
-    body: 'Bạn chịu trách nhiệm bảo mật mật khẩu và các thông tin giao dịch tự nhập vào hệ thống. Không sử dụng ứng dụng cho các mục đích vi phạm pháp luật hoặc gây ảnh hưởng đến hệ thống.',
+    title: '2. Độ tuổi & trách nhiệm tài khoản',
+    body: 'Người dùng cần đủ 16 tuổi trở lên (hoặc có sự đồng ý của phụ huynh/người giám hộ). Bạn chịu trách nhiệm bảo mật mật khẩu và các thông tin giao dịch tự nhập vào hệ thống.',
   },
   {
     title: '3. Tính chính xác của số liệu & cảnh báo',
-    body: 'Các số liệu thống kê, tỷ lệ phần trăm và dự báo số ngày chi tiêu còn lại được tính toán tự động dựa trên dữ liệu bạn nhập nhằm mục đích tham khảo quản lý cá nhân.',
+    body: 'Các số liệu thống kê, tỷ lệ phần trăm, dự báo số ngày chi tiêu còn lại và nội dung DEFT Wrapped chỉ mang tính tham khảo cá nhân.',
   },
   {
-    title: '4. Cập nhật điều khoản & chấm dứt sử dụng',
-    body: 'Bạn có thể ngừng sử dụng dịch vụ và xóa tài khoản bất kỳ lúc nào trong phần Cài đặt. Khi điều khoản thay đổi quan trọng, phiên bản cập nhật sẽ được thông báo trong ứng dụng.',
+    title: '4. Cập nhật, chấm dứt & luật điều chỉnh',
+    body: 'Bạn có thể ngừng sử dụng và xóa tài khoản bất kỳ lúc nào trong phần Cài đặt. Khi điều khoản thay đổi quan trọng, phiên bản mới sẽ được thông báo trong ứng dụng. Điều khoản được định hướng tuân thủ pháp luật Việt Nam.',
   },
 ];
 

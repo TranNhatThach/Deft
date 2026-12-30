@@ -1,0 +1,18 @@
+{
+  "name": "deft-monorepo",
+  "private": true,
+  "version": "1.0.0",
+  "description": "DEFT Personal Finance & Budget Management Monorepo",
+  "scripts": {
+    "dev:api": "npm --prefix backend-deft run start:dev",
+    "dev:web": "npm --prefix web-deft run dev",
+    "dev:mobile": "npm --prefix mobile-deft run start",
+    "check:schema-sync": "node scripts/check-schema-sync.mjs",
+    "check:env": "node scripts/check-env.mjs",
+    "check:env:examples": "node scripts/check-env.mjs --examples",
+    "lint:all": "node scripts/verify-all.mjs lint",
+    "test:all": "node scripts/verify-all.mjs test",
+    "build:all": "node scripts/verify-all.mjs build",
+    "verify": "node scripts/verify-all.mjs verify"
+  }
+}

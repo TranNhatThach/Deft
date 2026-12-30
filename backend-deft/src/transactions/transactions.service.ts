@@ -10,8 +10,10 @@ import { BudgetAlertsService } from '../common/services/budget-alerts.service';
 import { CreateTransactionDto } from './dto/create-transaction.dto';
 import { UpdateTransactionDto } from './dto/update-transaction.dto';
 import { QueryTransactionsDto } from './dto/query-transactions.dto';
-import { formatSignedCurrency } from '../common/utils/currency.util';
-import { parseUtcDate, parseUtcDateEnd, toUtcDateOnly } from '../common/utils/date.util';
+import { parseUtcDate, parseUtcDateEnd } from '../common/utils/date.util';
+import { resolveUserPreferences, UserPreferences } from '../common/utils/user-prefs.util';
+import { findOpenPeriodForDate } from '../common/utils/budget-period.util';
+import { serializeTransaction } from '../common/utils/serializers.util';
 
 @Injectable()
 export class TransactionsService {
@@ -20,58 +22,7 @@ export class TransactionsService {
     private budgetAlerts: BudgetAlertsService,
   ) {}
 
-  private async getUserPreferences(userId: string) {
-    const user = await this.prisma.user.findUnique({
-      where: { id: userId },
-      select: { currency: true, notifications_enabled: true },
-    });
-    return {
-      currency: user?.currency || 'VND',
-      notificationsEnabled: user?.notifications_enabled ?? true,
-    };
-  }
-
-  private serializeTransaction(t: any, currency: string, hasReceiptOverride?: boolean) {
-    const numAmount = Number(t.amount);
-    const hasReceipt =
-      hasReceiptOverride !== undefined ? hasReceiptOverride : Boolean(t.receipt_image);
-    return {
-      ...t,
-      amount: numAmount,
-      has_receipt: hasReceipt,
-      formatted_amount: formatSignedCurrency(numAmount, t.type, currency),
-      currency,
-      transaction_date: t.transaction_date.toISOString(),
-      created_at: t.created_at ? t.created_at.toISOString() : new Date().toISOString(),
-      updated_at: t.updated_at ? t.updated_at.toISOString() : new Date().toISOString(),
-      category: t.category
-        ? {
-            ...t.category,
-            created_at: t.category.created_at ? t.category.created_at.toISOString() : new Date().toISOString(),
-            updated_at: t.category.updated_at ? t.category.updated_at.toISOString() : new Date().toISOString(),
-          }
-        : undefined,
-    };
-  }
-
-  private async findOpenPeriodForDate(
-    tx: Prisma.TransactionClient,
-    userId: string,
-    txDate: Date,
-  ) {
-    const dateOnly = toUtcDateOnly(txDate);
-    return tx.budgetPeriod.findFirst({
-      where: {
-        user_id: userId,
-        status: 'open',
-        start_date: { lte: dateOnly },
-        end_date: { gte: dateOnly },
-      },
-      orderBy: { created_at: 'desc' },
-    });
-  }
-
-  async findAll(userId: string, query: QueryTransactionsDto) {
+  async findAll(userId: string, query: QueryTransactionsDto, userPrefs?: Partial<UserPreferences>) {
     const page = query.page || 1;
     const limit = Math.min(query.limit || 20, 100);
     const skip = (page - 1) * limit;
@@ -132,7 +83,7 @@ export class TransactionsService {
         take: limit,
       }),
       this.prisma.transaction.count({ where }),
-      this.getUserPreferences(userId),
+      resolveUserPreferences(this.prisma, userId, userPrefs),
     ]);
 
     let receiptIds = new Set<string>();
@@ -150,7 +101,7 @@ export class TransactionsService {
 
     return {
       data: transactions.map((t) =>
-        this.serializeTransaction(t, prefs.currency, receiptIds.has(t.id)),
+        serializeTransaction(t, prefs.currency, receiptIds.has(t.id)),
       ),
       total,
       page,
@@ -159,13 +110,18 @@ export class TransactionsService {
     };
   }
 
-  async findOne(userId: string, id: string, expectedType?: 'expense' | 'income') {
+  async findOne(
+    userId: string,
+    id: string,
+    expectedType?: 'expense' | 'income',
+    userPrefs?: Partial<UserPreferences>,
+  ) {
     const [transaction, prefs] = await Promise.all([
       this.prisma.transaction.findUnique({
         where: { id },
         include: { category: true, budget_period: true },
       }),
-      this.getUserPreferences(userId),
+      resolveUserPreferences(this.prisma, userId, userPrefs),
     ]);
 
     if (!transaction) {
@@ -178,16 +134,16 @@ export class TransactionsService {
       throw new BadRequestException('Bản ghi này không phải là khoản thu nhập');
     }
 
-    return this.serializeTransaction(transaction, prefs.currency);
+    return serializeTransaction(transaction, prefs.currency);
   }
 
-  async create(userId: string, dto: CreateTransactionDto) {
+  async create(userId: string, dto: CreateTransactionDto, userPrefs?: Partial<UserPreferences>) {
     const txDate = parseUtcDate(dto.transaction_date, 'transaction_date');
-    const prefs = await this.getUserPreferences(userId);
+    const prefs = await resolveUserPreferences(this.prisma, userId, userPrefs);
 
     const created = await this.prisma.$transaction(async (tx) => {
       const [activePeriod, category] = await Promise.all([
-        this.findOpenPeriodForDate(tx, userId, txDate),
+        findOpenPeriodForDate(tx, userId, txDate),
         tx.category.findUnique({ where: { id: dto.category_id } }),
       ]);
 
@@ -229,7 +185,7 @@ export class TransactionsService {
       return transaction;
     });
 
-    return this.serializeTransaction(created, prefs.currency);
+    return serializeTransaction(created, prefs.currency);
   }
 
   async update(
@@ -237,8 +193,9 @@ export class TransactionsService {
     id: string,
     dto: UpdateTransactionDto,
     expectedType?: 'expense' | 'income',
+    userPrefs?: Partial<UserPreferences>,
   ) {
-    const prefs = await this.getUserPreferences(userId);
+    const prefs = await resolveUserPreferences(this.prisma, userId, userPrefs);
 
     const updated = await this.prisma.$transaction(async (tx) => {
       const existing = await tx.transaction.findUnique({
@@ -279,7 +236,7 @@ export class TransactionsService {
 
       let nextPeriodId = existing.budget_period_id;
       if (needsReassignment) {
-        const matchedPeriod = await this.findOpenPeriodForDate(tx, userId, nextDate);
+        const matchedPeriod = await findOpenPeriodForDate(tx, userId, nextDate);
         if (nextType === 'expense' && !matchedPeriod) {
           throw new BadRequestException('Không có kỳ ngân sách phù hợp cho ngày giao dịch này');
         }
@@ -330,11 +287,16 @@ export class TransactionsService {
       return saved;
     });
 
-    return this.serializeTransaction(updated, prefs.currency);
+    return serializeTransaction(updated, prefs.currency);
   }
 
-  async remove(userId: string, id: string, expectedType?: 'expense' | 'income') {
-    const prefs = await this.getUserPreferences(userId);
+  async remove(
+    userId: string,
+    id: string,
+    expectedType?: 'expense' | 'income',
+    userPrefs?: Partial<UserPreferences>,
+  ) {
+    const prefs = await resolveUserPreferences(this.prisma, userId, userPrefs);
 
     await this.prisma.$transaction(async (tx) => {
       const existing = await tx.transaction.findUnique({

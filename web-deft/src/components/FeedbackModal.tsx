@@ -10,6 +10,7 @@ import { useToast } from '@/contexts/ToastContext';
 import { extractApiError, formatDate } from '@/utils/format';
 import { Icon } from './Icon';
 import { Badge, Button, Textarea } from './ui';
+import { useFocusTrap } from '@/hooks/useFocusTrap';
 
 interface FeedbackModalProps {
   open: boolean;
@@ -49,6 +50,7 @@ export const FeedbackModal: React.FC<FeedbackModalProps> = ({ open, currentPath,
   const [items, setItems] = useState<Feedback[]>([]);
   const [loadingMine, setLoadingMine] = useState<boolean>(false);
   const [mineError, setMineError] = useState<string>('');
+  const panelRef = useFocusTrap<HTMLDivElement>(open);
 
   const loadMine = useCallback(async () => {
     setLoadingMine(true);
@@ -126,7 +128,7 @@ export const FeedbackModal: React.FC<FeedbackModalProps> = ({ open, currentPath,
         if (e.target === e.currentTarget) onClose();
       }}
     >
-      <div className="sheet-elevated flex max-h-[90vh] w-full max-w-md flex-col overflow-hidden rounded-2xl border border-hairline bg-surface">
+      <div ref={panelRef} className="sheet-elevated flex max-h-[90vh] w-full max-w-md flex-col overflow-hidden rounded-2xl border border-hairline bg-surface">
         <div className="flex items-center justify-between border-b border-hairline px-5 py-4">
           <div className="flex items-center gap-2.5">
             <span className="flex h-8 w-8 items-center justify-center rounded-xl bg-brand-soft text-brand-text">
@@ -232,9 +234,9 @@ export const FeedbackModal: React.FC<FeedbackModalProps> = ({ open, currentPath,
                     : 'Chia sẻ ý kiến hoặc đề xuất cải thiện...'
                 }
               />
-              <div className="mt-1.5 flex items-center justify-between text-[11px] text-ink-muted">
-                <span>Đính kèm trang: <code className="font-mono">{currentPath}</code></span>
-                <span className="tabular-nums">{message.length}/2000</span>
+              <div className="mt-1.5 flex items-center justify-between gap-2 text-[11px] text-ink-muted">
+                <span>Đính kèm trang <code className="font-mono">{currentPath}</code> (nền tảng: web) để dễ tái hiện lỗi.</span>
+                <span className="shrink-0 tabular-nums">{message.length}/2000</span>
               </div>
             </div>
 

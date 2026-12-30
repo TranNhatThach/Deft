@@ -1,5 +1,6 @@
 import React, { useEffect } from 'react';
 import { Icon } from '@/components/Icon';
+import { useFocusTrap } from '@/hooks/useFocusTrap';
 
 interface DialogProps {
   open: boolean;
@@ -24,6 +25,8 @@ export const Dialog: React.FC<DialogProps> = ({
   titleId = 'deft-dialog-title',
   children,
 }) => {
+  const panelRef = useFocusTrap<HTMLDivElement>(open);
+
   useEffect(() => {
     if (!open) return;
     const prevOverflow = document.body.style.overflow;
@@ -53,6 +56,7 @@ export const Dialog: React.FC<DialogProps> = ({
       }}
     >
       <div
+        ref={panelRef}
         className={`w-full ${maxWidthClass} max-h-[90dvh] overflow-y-auto border border-hairline bg-surface p-5 shadow-2xl ${
           mobileBottomSheet
             ? 'sheet-elevated animate-[deftSlideUp_180ms_ease-out] rounded-t-2xl pb-[max(1.25rem,env(safe-area-inset-bottom))] sm:animate-[deftFadeIn_140ms_ease-out] sm:rounded-2xl sm:pb-5'

@@ -15,7 +15,7 @@ import { TransactionsService } from './transactions.service';
 import { CreateIncomeDto } from './dto/create-income.dto';
 import { UpdateIncomeDto } from './dto/update-income.dto';
 import { QueryTransactionsDto } from './dto/query-transactions.dto';
-import { CurrentUser } from '../common/decorators/current-user.decorator';
+import { CurrentUser, UserPayload } from '../common/decorators/current-user.decorator';
 
 @Controller('incomes')
 export class IncomesController {
@@ -23,54 +23,63 @@ export class IncomesController {
 
   @Get()
   async findAll(
-    @CurrentUser('userId') userId: string,
+    @CurrentUser() user: UserPayload,
     @Query() query: QueryTransactionsDto,
   ) {
-    return this.transactionsService.findAll(userId, {
-      ...query,
-      type: 'income',
-    });
+    return this.transactionsService.findAll(
+      user.userId,
+      {
+        ...query,
+        type: 'income',
+      },
+      user,
+    );
   }
 
   @Get(':id')
   async findOne(
-    @CurrentUser('userId') userId: string,
+    @CurrentUser() user: UserPayload,
     @Param('id', new ParseUUIDPipe({ version: '4' })) id: string,
   ) {
-    return this.transactionsService.findOne(userId, id, 'income');
+    return this.transactionsService.findOne(user.userId, id, 'income', user);
   }
 
   @Post()
   async create(
-    @CurrentUser('userId') userId: string,
+    @CurrentUser() user: UserPayload,
     @Body() dto: CreateIncomeDto,
   ) {
-    return this.transactionsService.create(userId, {
-      ...dto,
-      type: 'income',
-    });
+    return this.transactionsService.create(
+      user.userId,
+      {
+        ...dto,
+        type: 'income',
+      },
+      user,
+    );
   }
 
   @Patch(':id')
   async update(
-    @CurrentUser('userId') userId: string,
+    @CurrentUser() user: UserPayload,
     @Param('id', new ParseUUIDPipe({ version: '4' })) id: string,
     @Body() dto: UpdateIncomeDto,
   ) {
     return this.transactionsService.update(
-      userId,
+      user.userId,
       id,
       { ...dto, type: 'income' },
       'income',
+      user,
     );
   }
 
   @Delete(':id')
   @HttpCode(HttpStatus.NO_CONTENT)
   async remove(
-    @CurrentUser('userId') userId: string,
+    @CurrentUser() user: UserPayload,
     @Param('id', new ParseUUIDPipe({ version: '4' })) id: string,
   ) {
-    await this.transactionsService.remove(userId, id, 'income');
+    await this.transactionsService.remove(user.userId, id, 'income', user);
   }
 }

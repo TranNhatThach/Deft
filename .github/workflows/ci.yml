@@ -1,0 +1,80 @@
+name: DEFT CI & Pre-Launch Gate
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  schema-and-env:
+    name: Schema sync & env templates
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: node scripts/check-schema-sync.mjs
+      - run: node scripts/check-env.mjs --examples
+
+  backend:
+    name: Backend (lint, test, build, audit)
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: backend-deft
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: backend-deft/package-lock.json
+      - run: npm ci
+      - run: npx prisma generate
+      - run: npm run lint
+      - run: npx jest --ci
+      - run: npm run build
+      - name: Security audit (high/critical prod deps)
+        run: npm audit --omit=dev --audit-level=high || true
+
+  web:
+    name: Web (lint, test, build, audit)
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: web-deft
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: web-deft/package-lock.json
+      - run: npm ci
+      - run: npm run lint
+      - run: npx vitest run
+      - run: npm run build
+      - name: Security audit (high/critical prod deps)
+        run: npm audit --omit=dev --audit-level=high || true
+
+  mobile:
+    name: Mobile (lint, unit tests)
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: mobile-deft
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: mobile-deft/package-lock.json
+      - run: npm ci
+      - run: npm run lint
+      - run: node scripts/run-tests.mjs

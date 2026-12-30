@@ -24,13 +24,21 @@ export class AdminGuard implements CanActivate {
       throw new UnauthorizedException('Chưa xác thực người dùng');
     }
 
-    // Re-read email from DB so renamed/deleted accounts lose admin access immediately.
-    const dbUser = await this.prisma.user.findUnique({
-      where: { id: userId },
-      select: { email: true },
-    });
+    let email: string | undefined =
+      typeof request.user?.email === 'string' && request.user.email.trim().length > 0
+        ? request.user.email
+        : undefined;
 
-    if (!dbUser || !isAdminEmail(dbUser.email, this.configService)) {
+    if (!email) {
+      // Fallback DB lookup when request.user does not carry email (e.g. legacy guards/tests).
+      const dbUser = await this.prisma.user.findUnique({
+        where: { id: userId },
+        select: { email: true },
+      });
+      email = dbUser?.email;
+    }
+
+    if (!email || !isAdminEmail(email, this.configService)) {
       throw new ForbiddenException('Bạn không có quyền truy cập trang quản trị');
     }
 

@@ -15,7 +15,7 @@ import { TransactionsService } from './transactions.service';
 import { CreateTransactionDto } from './dto/create-transaction.dto';
 import { UpdateTransactionDto } from './dto/update-transaction.dto';
 import { QueryTransactionsDto } from './dto/query-transactions.dto';
-import { CurrentUser } from '../common/decorators/current-user.decorator';
+import { CurrentUser, UserPayload } from '../common/decorators/current-user.decorator';
 
 @Controller('transactions')
 export class TransactionsController {
@@ -23,43 +23,43 @@ export class TransactionsController {
 
   @Get()
   async findAll(
-    @CurrentUser('userId') userId: string,
+    @CurrentUser() user: UserPayload,
     @Query() query: QueryTransactionsDto,
   ) {
-    return this.transactionsService.findAll(userId, query);
+    return this.transactionsService.findAll(user.userId, query, user);
   }
 
   @Get(':id')
   async findOne(
-    @CurrentUser('userId') userId: string,
+    @CurrentUser() user: UserPayload,
     @Param('id', new ParseUUIDPipe({ version: '4' })) id: string,
   ) {
-    return this.transactionsService.findOne(userId, id);
+    return this.transactionsService.findOne(user.userId, id, undefined, user);
   }
 
   @Post()
   async create(
-    @CurrentUser('userId') userId: string,
+    @CurrentUser() user: UserPayload,
     @Body() dto: CreateTransactionDto,
   ) {
-    return this.transactionsService.create(userId, dto);
+    return this.transactionsService.create(user.userId, dto, user);
   }
 
   @Patch(':id')
   async update(
-    @CurrentUser('userId') userId: string,
+    @CurrentUser() user: UserPayload,
     @Param('id', new ParseUUIDPipe({ version: '4' })) id: string,
     @Body() dto: UpdateTransactionDto,
   ) {
-    return this.transactionsService.update(userId, id, dto);
+    return this.transactionsService.update(user.userId, id, dto, undefined, user);
   }
 
   @Delete(':id')
   @HttpCode(HttpStatus.NO_CONTENT)
   async remove(
-    @CurrentUser('userId') userId: string,
+    @CurrentUser() user: UserPayload,
     @Param('id', new ParseUUIDPipe({ version: '4' })) id: string,
   ) {
-    await this.transactionsService.remove(userId, id);
+    await this.transactionsService.remove(user.userId, id, undefined, user);
   }
 }

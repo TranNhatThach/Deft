@@ -11,6 +11,7 @@ import {
 } from '@/utils/renderWrappedPng';
 import { Icon } from '@/components/Icon';
 import { Badge, Button } from '@/components/ui';
+import { useFocusTrap } from '@/hooks/useFocusTrap';
 
 interface WrappedModalProps {
   open: boolean;
@@ -41,6 +42,7 @@ export const WrappedModal: React.FC<WrappedModalProps> = ({
   const [slide, setSlide] = useState<number>(0);
   const [variant, setVariant] = useState<WrappedPosterVariant>(initialVariant ?? 'festival-pass');
   const [hideAmounts, setHideAmounts] = useState<boolean>(false);
+  const panelRef = useFocusTrap<HTMLDivElement>(open);
 
   const loadWrapped = useCallback(async (id: string) => {
     setLoading(true);
@@ -111,7 +113,7 @@ export const WrappedModal: React.FC<WrappedModalProps> = ({
         if (e.target === e.currentTarget) onClose();
       }}
     >
-      <div className="flex w-full max-w-[420px] flex-col gap-3">
+      <div ref={panelRef} className="flex w-full max-w-[420px] flex-col gap-3">
         {/* Top Controls outside story card */}
         <div className="flex items-center justify-between gap-2 text-white">
           <div className="flex flex-wrap items-center gap-1">

@@ -19,6 +19,7 @@ import { ThemesModule } from './themes/themes.module';
 import { JwtAuthGuard } from './common/guards/jwt-auth.guard';
 import { PrivateCacheInterceptor } from './common/interceptors/private-cache.interceptor';
 import { SecurityHeadersMiddleware } from './common/middleware/security-headers.middleware';
+import { RequestLoggerMiddleware } from './common/middleware/request-logger.middleware';
 import { validateEnv } from './config/env.validation';
 
 @Module({
@@ -69,6 +70,6 @@ import { validateEnv } from './config/env.validation';
 })
 export class AppModule implements NestModule {
   configure(consumer: MiddlewareConsumer) {
-    consumer.apply(SecurityHeadersMiddleware).forRoutes('*');
+    consumer.apply(RequestLoggerMiddleware, SecurityHeadersMiddleware).forRoutes('*');
   }
 }

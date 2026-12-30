@@ -7,6 +7,7 @@ import {
 import { PrismaService } from '../prisma/prisma.service';
 import { CreateCategoryDto } from './dto/create-category.dto';
 import { UpdateCategoryDto } from './dto/update-category.dto';
+import { serializeCategory } from '../common/utils/serializers.util';
 
 @Injectable()
 export class CategoriesService {
@@ -18,11 +19,7 @@ export class CategoriesService {
       orderBy: { created_at: 'asc' },
     });
 
-    return categories.map((c) => ({
-      ...c,
-      created_at: c.created_at.toISOString(),
-      updated_at: c.updated_at.toISOString(),
-    }));
+    return categories.map((c) => serializeCategory(c));
   }
 
   async create(userId: string, dto: CreateCategoryDto) {
@@ -35,11 +32,7 @@ export class CategoriesService {
       },
     });
 
-    return {
-      ...category,
-      created_at: category.created_at.toISOString(),
-      updated_at: category.updated_at.toISOString(),
-    };
+    return serializeCategory(category);
   }
 
   async update(userId: string, id: string, dto: UpdateCategoryDto) {
@@ -62,11 +55,7 @@ export class CategoriesService {
       },
     });
 
-    return {
-      ...updated,
-      created_at: updated.created_at.toISOString(),
-      updated_at: updated.updated_at.toISOString(),
-    };
+    return serializeCategory(updated);
   }
 
   async remove(userId: string, id: string) {

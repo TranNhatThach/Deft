@@ -44,8 +44,8 @@ interface WorkspaceContextValue {
   closeDrawer: () => void;
   paletteOpen: boolean;
   setPaletteOpen: (open: boolean) => void;
-  legalDoc: 'privacy' | 'terms' | null;
-  openLegalDoc: (doc: 'privacy' | 'terms') => void;
+  legalDoc: 'privacy' | 'terms' | 'cookies' | null;
+  openLegalDoc: (doc: 'privacy' | 'terms' | 'cookies') => void;
   closeLegalDoc: () => void;
 }
 
@@ -62,7 +62,7 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
   const [workspaceRevision, setWorkspaceRevision] = useState<number>(0);
   const [drawer, setDrawer] = useState<DrawerState>({ type: 'closed' });
   const [paletteOpen, setPaletteOpen] = useState<boolean>(false);
-  const [legalDoc, setLegalDoc] = useState<'privacy' | 'terms' | null>(null);
+  const [legalDoc, setLegalDoc] = useState<'privacy' | 'terms' | 'cookies' | null>(null);
 
   const bumpRevision = useCallback(() => {
     setWorkspaceRevision((prev) => prev + 1);
@@ -139,7 +139,7 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
 
   const openDrawer = useCallback((state: DrawerState) => setDrawer(state), []);
   const closeDrawer = useCallback(() => setDrawer({ type: 'closed' }), []);
-  const openLegalDoc = useCallback((doc: 'privacy' | 'terms') => setLegalDoc(doc), []);
+  const openLegalDoc = useCallback((doc: 'privacy' | 'terms' | 'cookies') => setLegalDoc(doc), []);
   const closeLegalDoc = useCallback(() => setLegalDoc(null), []);
 
   return (

@@ -19,10 +19,10 @@ describe('Admin module (RBAC, audit log, data minimization, operations)', () => 
   let prismaMock: any;
   let configValues: Record<string, string | undefined>;
 
-  const makeCtx = (userId?: string) =>
+  const makeCtx = (userId?: string, email?: string) =>
     ({
       switchToHttp: () => ({
-        getRequest: () => ({ user: userId ? { userId } : undefined }),
+        getRequest: () => ({ user: userId ? { userId, ...(email !== undefined ? { email } : {}) } : undefined }),
       }),
     }) as any;
 
@@ -101,9 +101,25 @@ describe('Admin module (RBAC, audit log, data minimization, operations)', () => 
   });
 
   describe('AdminGuard', () => {
-    it('allows user whose DB email is in ADMIN_EMAILS (happy path)', async () => {
+    it('allows admin using JWT request.user.email with 0 DB queries (fast path)', async () => {
+      await expect(guard.canActivate(makeCtx('u-admin', 'Founder@Deft.vn'))).resolves.toBe(true);
+      expect(prismaMock.user.findUnique).not.toHaveBeenCalled();
+    });
+
+    it('rejects non-admin using JWT request.user.email with 0 DB queries', async () => {
+      await expect(guard.canActivate(makeCtx('u-user', 'normal@deft.vn'))).rejects.toThrow(
+        ForbiddenException,
+      );
+      expect(prismaMock.user.findUnique).not.toHaveBeenCalled();
+    });
+
+    it('falls back to DB lookup when request.user.email is missing', async () => {
       prismaMock.user.findUnique.mockResolvedValue({ email: 'Founder@Deft.vn' });
       await expect(guard.canActivate(makeCtx('u-admin'))).resolves.toBe(true);
+      expect(prismaMock.user.findUnique).toHaveBeenCalledWith({
+        where: { id: 'u-admin' },
+        select: { email: true },
+      });
     });
 
     it('throws UnauthorizedException when JWT userId is missing', async () => {
@@ -127,41 +143,58 @@ describe('Admin module (RBAC, audit log, data minimization, operations)', () => 
   });
 
   describe('AdminService', () => {
-    it('returns overview metrics, adoption funnel, theme/mode stats, runtime flags, and 14-day series', async () => {
-      prismaMock.user.count.mockResolvedValueOnce(12).mockResolvedValueOnce(9);
+    const mockOverviewQueries = () => {
+      const now = new Date();
+      prismaMock.user.count
+        .mockResolvedValueOnce(12) // total users
+        .mockResolvedValueOnce(9) // notifications enabled
+        .mockResolvedValueOnce(2) // users with period
+        .mockResolvedValueOnce(3) // users with transaction
+        .mockResolvedValueOnce(1) // users with goal
+        .mockResolvedValueOnce(1); // users with recurring
       prismaMock.transaction.count.mockResolvedValue(85);
       prismaMock.budgetPeriod.count.mockResolvedValue(14);
       prismaMock.savingsGoal.count.mockResolvedValue(9);
       prismaMock.recurringTransaction.count.mockResolvedValue(6);
-      prismaMock.transaction.findMany
-        .mockResolvedValueOnce([{ user_id: 'u-1' }, { user_id: 'u-2' }])
-        .mockResolvedValueOnce([{ user_id: 'u-1' }, { user_id: 'u-2' }, { user_id: 'u-3' }])
-        .mockResolvedValueOnce([{ created_at: new Date() }, { created_at: new Date() }]);
-      prismaMock.budgetPeriod.findMany.mockResolvedValue([{ user_id: 'u-1' }, { user_id: 'u-2' }]);
-      prismaMock.savingsGoal.findMany.mockResolvedValue([{ user_id: 'u-1' }]);
-      prismaMock.recurringTransaction.findMany.mockResolvedValue([{ user_id: 'u-2' }]);
-      prismaMock.feedback.groupBy
-        .mockResolvedValueOnce([
-          { status: 'open', _count: { _all: 3 } },
-          { status: 'resolved', _count: { _all: 2 } },
-        ])
-        .mockResolvedValueOnce([
-          { category: 'bug', _count: { _all: 2 } },
-          { category: 'ux', _count: { _all: 3 } },
-        ]);
-      prismaMock.feedback.count.mockResolvedValue(1);
+      prismaMock.transaction.findMany.mockResolvedValueOnce([
+        { created_at: now, user_id: 'u-1' },
+        { created_at: now, user_id: 'u-2' },
+        { created_at: new Date(now.getTime() - 10 * 86_400_000), user_id: 'u-old' },
+      ]);
+      prismaMock.feedback.groupBy.mockResolvedValueOnce([
+        { status: 'open', category: 'bug', _count: { _all: 1 } },
+        { status: 'open', category: 'ux', _count: { _all: 2 } },
+        { status: 'resolved', category: 'bug', _count: { _all: 1 } },
+        { status: 'resolved', category: 'ux', _count: { _all: 1 } },
+      ]);
       prismaMock.user.findMany
-        .mockResolvedValueOnce([{ created_at: new Date() }])
+        .mockResolvedValueOnce([{ created_at: now }])
         .mockResolvedValueOnce([
           { ui_preferences: { packSelection: 'winter-frost', theme: 'dark' } },
           { ui_preferences: { packSelection: 'winter-frost', theme: 'light' } },
           { ui_preferences: null },
         ]);
+    };
+
+    it('returns overview metrics, adoption funnel, theme/mode stats, runtime flags, and 14-day series', async () => {
+      mockOverviewQueries();
 
       const res = await service.getOverview();
       expect(res.totals.users).toBe(12);
       expect(res.totals.new_users_7d).toBe(1);
       expect(res.totals.active_users_7d).toBe(2);
+      expect(res.totals.feedback_total).toBe(5);
+      expect(res.totals.feedback_open).toBe(3);
+      expect(res.totals.feedback_open_bugs).toBe(1);
+      expect(res.totals.feedback_resolved).toBe(2);
+      expect(res.feedback_by_category).toEqual({ bug: 2, ux: 3, feature: 0, other: 0 });
+      expect(res.adoption).toEqual({
+        users_with_period: 2,
+        users_with_transaction: 3,
+        users_with_goal: 1,
+        users_with_recurring: 1,
+        users_with_notifications: 9,
+      });
       expect(res.theme_distribution).toEqual([
         { pack_id: 'winter-frost', count: 2 },
         { pack_id: 'default', count: 1 },
@@ -170,6 +203,93 @@ describe('Admin module (RBAC, audit log, data minimization, operations)', () => 
       expect(res.runtime.mail_configured).toBe(true);
       expect((res.runtime as any).RESEND_API_KEY).toBeUndefined();
       expect(res.activity_last_14_days).toHaveLength(14);
+      expect(prismaMock.feedback.groupBy).toHaveBeenCalledWith({
+        by: ['status', 'category'],
+        _count: { _all: true },
+      });
+      expect(prismaMock.feedback.count).not.toHaveBeenCalled();
+    });
+
+    it('caches overview within 30s TTL and refetches after expiration', async () => {
+      let fakeNow = 1_700_000_000_000;
+      const nowSpy = jest.spyOn(Date, 'now').mockImplementation(() => fakeNow);
+      mockOverviewQueries();
+
+      const first = await service.getOverview();
+      fakeNow += 15_000;
+      const second = await service.getOverview();
+      expect(second).toBe(first);
+      expect(prismaMock.user.count).toHaveBeenCalledTimes(6);
+
+      fakeNow += 20_000; // total 35s elapsed > 30s TTL
+      mockOverviewQueries();
+      await service.getOverview();
+      expect(prismaMock.user.count).toHaveBeenCalledTimes(12);
+      nowSpy.mockRestore();
+    });
+
+    it('invalidates overview cache on updateFeedbackStatus, bulkUpdateFeedbackStatus, and broadcastAnnouncement', async () => {
+      const logSpy = jest.spyOn(Logger.prototype, 'log').mockImplementation(() => undefined);
+      const now = new Date('2026-12-25T10:00:00.000Z');
+
+      mockOverviewQueries();
+      await service.getOverview();
+      expect(prismaMock.user.count).toHaveBeenCalledTimes(6);
+
+      prismaMock.feedback.findUnique.mockResolvedValue({ id: 'fb-1', status: 'open' });
+      prismaMock.feedback.update.mockResolvedValue({
+        id: 'fb-1',
+        user_id: 'u-1',
+        category: 'bug',
+        message: 'Lỗi',
+        page_path: '/budgets',
+        app_platform: 'web',
+        status: 'resolved',
+        created_at: now,
+        updated_at: now,
+        user: { display_name: 'An', email: 'an@gmail.com' },
+      });
+      await service.updateFeedbackStatus('u-admin', 'fb-1', { status: 'resolved' });
+      mockOverviewQueries();
+      await service.getOverview();
+      expect(prismaMock.user.count).toHaveBeenCalledTimes(12);
+
+      prismaMock.feedback.updateMany.mockResolvedValue({ count: 1 });
+      await service.bulkUpdateFeedbackStatus('u-admin', {
+        ids: ['550e8400-e29b-41d4-a716-446655440000'],
+        status: 'triaged',
+      });
+      mockOverviewQueries();
+      await service.getOverview();
+      expect(prismaMock.user.count).toHaveBeenCalledTimes(18);
+
+      prismaMock.user.findMany.mockResolvedValueOnce([{ id: 'u-1' }]);
+      prismaMock.notification.createMany.mockResolvedValue({ count: 1 });
+      await service.broadcastAnnouncement('u-admin', {
+        title: 'Thông báo mới',
+        message: 'Nội dung thông báo hệ thống.',
+        audience: 'all',
+      });
+      mockOverviewQueries();
+      await service.getOverview();
+      expect(prismaMock.user.count).toHaveBeenCalledTimes(24);
+
+      logSpy.mockRestore();
+    });
+
+    it('coalesces concurrent getOverview calls and does not cache DB errors', async () => {
+      mockOverviewQueries();
+      const [a, b] = await Promise.all([service.getOverview(), service.getOverview()]);
+      expect(a).toEqual(b);
+      expect(prismaMock.user.count).toHaveBeenCalledTimes(6);
+
+      service.invalidateOverviewCache();
+      prismaMock.user.count.mockRejectedValueOnce(new Error('DB transient error'));
+      await expect(service.getOverview()).rejects.toThrow('DB transient error');
+
+      mockOverviewQueries();
+      const recovered = await service.getOverview();
+      expect(recovered.totals.users).toBe(12);
     });
 
     it('emits structured audit log when updating single or bulk feedback status', async () => {

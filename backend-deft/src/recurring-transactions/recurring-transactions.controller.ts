@@ -14,50 +14,50 @@ import { Throttle } from '@nestjs/throttler';
 import { RecurringTransactionsService } from './recurring-transactions.service';
 import { CreateRecurringTransactionDto } from './dto/create-recurring-transaction.dto';
 import { UpdateRecurringTransactionDto } from './dto/update-recurring-transaction.dto';
-import { CurrentUser } from '../common/decorators/current-user.decorator';
+import { CurrentUser, UserPayload } from '../common/decorators/current-user.decorator';
 
 @Controller('recurring-transactions')
 export class RecurringTransactionsController {
   constructor(private readonly recurringService: RecurringTransactionsService) {}
 
   @Get()
-  async findAll(@CurrentUser('userId') userId: string) {
-    return this.recurringService.findAll(userId);
+  async findAll(@CurrentUser() user: UserPayload) {
+    return this.recurringService.findAll(user.userId, user);
   }
 
   @Get(':id')
   async findOne(
-    @CurrentUser('userId') userId: string,
+    @CurrentUser() user: UserPayload,
     @Param('id', new ParseUUIDPipe({ version: '4' })) id: string,
   ) {
-    return this.recurringService.findOne(userId, id);
+    return this.recurringService.findOne(user.userId, id, user);
   }
 
   @Post()
   async create(
-    @CurrentUser('userId') userId: string,
+    @CurrentUser() user: UserPayload,
     @Body() dto: CreateRecurringTransactionDto,
   ) {
-    return this.recurringService.create(userId, dto);
+    return this.recurringService.create(user.userId, dto, user);
   }
 
   @Patch(':id')
   async update(
-    @CurrentUser('userId') userId: string,
+    @CurrentUser() user: UserPayload,
     @Param('id', new ParseUUIDPipe({ version: '4' })) id: string,
     @Body() dto: UpdateRecurringTransactionDto,
   ) {
-    return this.recurringService.update(userId, id, dto);
+    return this.recurringService.update(user.userId, id, dto, user);
   }
 
   @Post(':id/apply')
   @Throttle({ default: { limit: 20, ttl: 60000 } })
   @HttpCode(HttpStatus.OK)
   async apply(
-    @CurrentUser('userId') userId: string,
+    @CurrentUser() user: UserPayload,
     @Param('id', new ParseUUIDPipe({ version: '4' })) id: string,
   ) {
-    return this.recurringService.apply(userId, id);
+    return this.recurringService.apply(user.userId, id, user);
   }
 
   @Delete(':id')

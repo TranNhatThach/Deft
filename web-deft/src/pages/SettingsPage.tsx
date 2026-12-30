@@ -509,6 +509,14 @@ export const SettingsPage: React.FC = () => {
           >
             Điều khoản sử dụng
           </Button>
+          <Button
+            variant="secondary"
+            size="sm"
+            leftIcon="shield-check"
+            onClick={() => openLegalDoc('cookies')}
+          >
+            Chính sách Cookie
+          </Button>
         </div>
       </Card>
 
@@ -552,8 +560,7 @@ export const SettingsPage: React.FC = () => {
       >
         <form onSubmit={handleConfirmDeleteAccount} className="space-y-4">
           <p className="text-xs leading-relaxed text-ink-secondary">
-            Nhập chính xác email <strong className="text-ink">{user?.email}</strong> để xác nhận xóa toàn bộ dữ liệu cá nhân (
-            <code className="rounded bg-subtle px-1 py-0.5 font-mono text-[11px] text-ink">DELETE /users/me</code>).
+            Nhập chính xác email <strong className="text-ink">{user?.email}</strong> để xác nhận xóa vĩnh viễn toàn bộ dữ liệu cá nhân của bạn trên máy chủ.
           </p>
 
           <Input

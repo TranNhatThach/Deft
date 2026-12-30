@@ -7,6 +7,8 @@ import { BulkUpdateFeedbackStatusDto } from './dto/bulk-update-feedback-status.d
 import { QueryAdminFeedbackDto } from './dto/query-admin-feedback.dto';
 import { QueryAdminUsersDto } from './dto/query-admin-users.dto';
 import { UpdateFeedbackStatusDto } from './dto/update-feedback-status.dto';
+import { TtlCache } from '../common/utils/ttl-cache';
+import { logAuditEvent } from '../common/utils/audit-logger.util';
 
 function toDateKey(date: Date): string {
   return date.toISOString().slice(0, 10);
@@ -17,28 +19,34 @@ function isConfigured(configService: ConfigService, key: string): boolean {
   return typeof val === 'string' && val.trim().length > 0;
 }
 
+const OVERVIEW_CACHE_TTL_MS = 30_000;
+
 @Injectable()
 export class AdminService {
   private readonly logger = new Logger(AdminService.name);
+  private readonly overviewCache = new TtlCache<
+    string,
+    Awaited<ReturnType<AdminService['computeOverview']>>
+  >({ ttlMs: OVERVIEW_CACHE_TTL_MS, maxEntries: 1 });
 
   constructor(
     private readonly prisma: PrismaService,
     private readonly configService: ConfigService,
   ) {}
 
+  invalidateOverviewCache(): void {
+    this.overviewCache.invalidate('overview');
+  }
+
   private logAudit(action: string, actorId: string, details: Record<string, unknown>) {
-    this.logger.log(
-      JSON.stringify({
-        audit: true,
-        action,
-        actor_id: actorId,
-        ...details,
-        timestamp: new Date().toISOString(),
-      }),
-    );
+    logAuditEvent(this.logger, action, actorId, details);
   }
 
   async getOverview() {
+    return this.overviewCache.getOrCompute('overview', () => this.computeOverview());
+  }
+
+  private async computeOverview() {
     const startedAt = Date.now();
     const now = new Date();
     const sevenDaysAgo = new Date(now);
@@ -56,16 +64,13 @@ export class AdminService {
       savingsGoalsCount,
       recurringCount,
       notifOnCount,
-      activeUsersRaw,
-      usersWithPeriodRaw,
-      usersWithTxRaw,
-      usersWithGoalRaw,
-      usersWithRecurringRaw,
+      usersWithPeriodCount,
+      usersWithTxCount,
+      usersWithGoalCount,
+      usersWithRecurringCount,
       feedbackGroups,
-      feedbackCategoryGroups,
-      openBugsCount,
       recentSignups,
-      recentTxDates,
+      recentTxRows,
       userPrefsList,
     ] = await Promise.all([
       this.prisma.user.count(),
@@ -74,25 +79,18 @@ export class AdminService {
       this.prisma.savingsGoal.count(),
       this.prisma.recurringTransaction.count(),
       this.prisma.user.count({ where: { notifications_enabled: true } }),
-      this.prisma.transaction.findMany({
-        where: { created_at: { gte: sevenDaysAgo } },
-        distinct: ['user_id'],
-        select: { user_id: true },
-      }),
-      this.prisma.budgetPeriod.findMany({ distinct: ['user_id'], select: { user_id: true } }),
-      this.prisma.transaction.findMany({ distinct: ['user_id'], select: { user_id: true } }),
-      this.prisma.savingsGoal.findMany({ distinct: ['user_id'], select: { user_id: true } }),
-      this.prisma.recurringTransaction.findMany({ distinct: ['user_id'], select: { user_id: true } }),
-      this.prisma.feedback.groupBy({ by: ['status'], _count: { _all: true } }),
-      this.prisma.feedback.groupBy({ by: ['category'], _count: { _all: true } }),
-      this.prisma.feedback.count({ where: { status: 'open', category: 'bug' } }),
+      this.prisma.user.count({ where: { budget_periods: { some: {} } } }),
+      this.prisma.user.count({ where: { transactions: { some: {} } } }),
+      this.prisma.user.count({ where: { savings_goals: { some: {} } } }),
+      this.prisma.user.count({ where: { recurring_transactions: { some: {} } } }),
+      this.prisma.feedback.groupBy({ by: ['status', 'category'], _count: { _all: true } }),
       this.prisma.user.findMany({
         where: { created_at: { gte: fourteenDaysAgo } },
         select: { created_at: true },
       }),
       this.prisma.transaction.findMany({
         where: { created_at: { gte: fourteenDaysAgo } },
-        select: { created_at: true },
+        select: { created_at: true, user_id: true },
       }),
       this.prisma.user.findMany({
         select: { ui_preferences: true },
@@ -107,24 +105,25 @@ export class AdminService {
       resolved: 0,
       dismissed: 0,
     };
-    let feedbackTotal = 0;
-    for (const group of feedbackGroups) {
-      const count = group._count._all;
-      feedbackTotal += count;
-      if (group.status in statusCounts) {
-        statusCounts[group.status] = count;
-      }
-    }
-
     const categoryCounts: Record<'bug' | 'ux' | 'feature' | 'other', number> = {
       bug: 0,
       ux: 0,
       feature: 0,
       other: 0,
     };
-    for (const group of feedbackCategoryGroups) {
+    let feedbackTotal = 0;
+    let openBugsCount = 0;
+    for (const group of feedbackGroups) {
+      const count = group._count._all;
+      feedbackTotal += count;
+      if (group.status in statusCounts) {
+        statusCounts[group.status] += count;
+      }
       if (group.category in categoryCounts) {
-        categoryCounts[group.category] = group._count._all;
+        categoryCounts[group.category] += count;
+      }
+      if (group.status === 'open' && group.category === 'bug') {
+        openBugsCount += count;
       }
     }
 
@@ -176,10 +175,15 @@ export class AdminService {
         newUsers7d += 1;
       }
     }
-    for (const row of recentTxDates) {
+    const activeUserIds7d = new Set<string>();
+    const sevenDaysMs = sevenDaysAgo.getTime();
+    for (const row of recentTxRows) {
       const key = toDateKey(row.created_at);
       if (txByDay.has(key)) {
         txByDay.set(key, (txByDay.get(key) ?? 0) + 1);
+      }
+      if (row.created_at.getTime() >= sevenDaysMs) {
+        activeUserIds7d.add(row.user_id);
       }
     }
 
@@ -190,7 +194,7 @@ export class AdminService {
       totals: {
         users: usersCount,
         new_users_7d: newUsers7d,
-        active_users_7d: activeUsersRaw.length,
+        active_users_7d: activeUserIds7d.size,
         transactions: transactionsCount,
         budget_periods: budgetPeriodsCount,
         savings_goals: savingsGoalsCount,
@@ -203,10 +207,10 @@ export class AdminService {
         feedback_dismissed: statusCounts.dismissed,
       },
       adoption: {
-        users_with_period: usersWithPeriodRaw.length,
-        users_with_transaction: usersWithTxRaw.length,
-        users_with_goal: usersWithGoalRaw.length,
-        users_with_recurring: usersWithRecurringRaw.length,
+        users_with_period: usersWithPeriodCount,
+        users_with_transaction: usersWithTxCount,
+        users_with_goal: usersWithGoalCount,
+        users_with_recurring: usersWithRecurringCount,
         users_with_notifications: notifOnCount,
       },
       feedback_by_category: categoryCounts,
@@ -399,6 +403,7 @@ export class AdminService {
       },
     });
 
+    this.invalidateOverviewCache();
     this.logAudit('feedback.status_update', actorId, {
       target_id: id,
       from_status: existing.status,
@@ -431,6 +436,7 @@ export class AdminService {
       data: { status: dto.status },
     });
 
+    this.invalidateOverviewCache();
     this.logAudit('feedback.bulk_status_update', actorId, {
       target_count: result.count,
       target_ids: uniqueIds,
@@ -481,6 +487,7 @@ export class AdminService {
       })),
     });
 
+    this.invalidateOverviewCache();
     this.logAudit('announcement.broadcast', actorId, {
       audience: dto.audience,
       sent_count: result.count,

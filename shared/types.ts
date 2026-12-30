@@ -14,8 +14,8 @@ export type SupportedCurrency = (typeof SUPPORTED_CURRENCIES)[number];
 export const MAX_FINANCIAL_AMOUNT = 999999999999.99;
 export const MIN_FINANCIAL_AMOUNT = 0.01;
 export const MAX_RECEIPT_DATA_URL_LENGTH = 350000;
-export const PRIVACY_POLICY_VERSION = '2026-12-01';
-export const TERMS_VERSION = '2026-12-01';
+export const PRIVACY_POLICY_VERSION = '2026-12-26';
+export const TERMS_VERSION = '2026-12-26';
 
 export interface UserUiPreferences {
   theme?: 'light' | 'dark';
