@@ -1,9 +1,10 @@
-import { ForbiddenException, Injectable, Logger, NotFoundException } from '@nestjs/common';
+import { ForbiddenException, Injectable, Logger, NotFoundException, Optional } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { PrismaService } from '../prisma/prisma.service';
 import { formatDateOnly } from '../common/utils/date.util';
 import { resolveUserCurrency } from '../common/utils/user-prefs.util';
 import { TtlCache } from '../common/utils/ttl-cache';
+import { ActivityLogService } from '../activity/activity-log.service';
 
 export type WrappedVariant = 'festival-pass' | 'collage-zine' | 'blind-box' | 'cobalt-pulse';
 export type WrappedTone = 'encouraging' | 'playful' | 'gentle';
@@ -162,6 +163,7 @@ export class WrappedService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly configService: ConfigService,
+    @Optional() private readonly activityLog?: ActivityLogService,
   ) {}
 
   private async tryGenerateAiCopy(input: {
@@ -428,6 +430,14 @@ export class WrappedService {
       );
     });
 
+    const recommendedVariant = pickVariant(`${periodId}:${transactions.length}`);
+    void this.activityLog?.record({
+      userId,
+      category: 'feature',
+      action: 'wrapped.viewed',
+      metadata: { source: copy.source, variant: recommendedVariant },
+    });
+
     return {
       period: {
         id: period.id,
@@ -453,7 +463,7 @@ export class WrappedService {
       top_goal: topGoal,
       rank,
       copy,
-      recommended_variant: pickVariant(`${periodId}:${transactions.length}`),
+      recommended_variant: recommendedVariant,
     };
   }
 }

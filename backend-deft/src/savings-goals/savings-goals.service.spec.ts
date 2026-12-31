@@ -62,7 +62,7 @@ describe('SavingsGoalsService', () => {
     expect(topped.saved_amount).toBe(5000000);
     expect(topped.remaining_amount).toBe(5000000);
     expect(topped.progress_percent).toBe(50);
-    expect(topped.formatted_saved).toBe('5.000.000 ₫');
+    expect(topped.formatted_saved).toBe('5.000.000 đ');
   });
 
   it('topUp with record_transaction creates expense atomically and recalculates alerts', async () => {

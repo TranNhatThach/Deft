@@ -19,6 +19,16 @@ export function normalizeCurrency(currency?: string | null): SupportedCurrency {
   return 'VND';
 }
 
+export function formatNumberOnly(amount: number, currency: string = 'VND'): string {
+  const safeCurrency = normalizeCurrency(currency);
+  const numeric = Number.isFinite(amount) ? amount : 0;
+  const fractionDigits = ZERO_DECIMAL_CURRENCIES.has(safeCurrency) ? 0 : 2;
+  return new Intl.NumberFormat(CURRENCY_LOCALES[safeCurrency], {
+    minimumFractionDigits: fractionDigits,
+    maximumFractionDigits: fractionDigits,
+  }).format(numeric);
+}
+
 export function formatCurrency(amount: number, currency: string = 'VND'): string {
   const safeCurrency = normalizeCurrency(currency);
   const numeric = Number.isFinite(amount) ? amount : 0;
@@ -29,7 +39,7 @@ export function formatCurrency(amount: number, currency: string = 'VND'): string
       maximumFractionDigits: 0,
       minimumFractionDigits: 0,
     }).format(numeric);
-    return `${formatted} ₫`;
+    return `${formatted} đ`;
   }
 
   return new Intl.NumberFormat(CURRENCY_LOCALES[safeCurrency], {

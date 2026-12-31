@@ -22,7 +22,7 @@ import { KpiSkeletonStrip, Skeleton } from '@/components/Skeleton';
 import { EmptyState, ErrorBanner } from '@/components/StateViews';
 import { CreatePeriodModal } from '@/components/modals/CreatePeriodModal';
 import { WrappedBanner } from '@/components/wrapped/WrappedBanner';
-import { Badge, BudgetProgressBar, Button, Card, TransactionItem } from '@/components/ui';
+import { Badge, BudgetProgressBar, Button, Card, MoneyAmount, TransactionItem } from '@/components/ui';
 
 const WeeklyStackedChart = lazy(() => import('@/components/WeeklyStackedChart'));
 const CategoryDonutChart = lazy(() => import('@/components/CategoryDonutChart'));
@@ -264,40 +264,48 @@ export const AnalyticsPage: React.FC = () => {
             }}
           />
 
-          {/* 4 Analytical KPIs */}
-          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
-            <Card padding="sm">
-              <p className="text-xs font-medium text-ink-muted">Chi trung bình / ngày</p>
-              <p className="mt-2 text-xl font-bold tracking-tight text-ink tabular-nums">
-                {formatCurrency(burnRate, currency)}
-              </p>
-              <p className="mt-1 text-[11px] text-ink-muted tabular-nums">
+          {/* 4 Analytical KPIs (Compact 2x2 Grid on Mobile) */}
+          <div className="grid grid-cols-2 gap-2.5 sm:gap-3 lg:grid-cols-4">
+            <Card padding="none" className="p-3 sm:p-4">
+              <p className="truncate text-[11px] font-medium text-ink-muted sm:text-xs">TB chi / ngày</p>
+              <div className="mt-1.5 truncate">
+                <MoneyAmount
+                  amount={burnRate}
+                  currency={currency}
+                  className="text-base font-bold sm:text-xl"
+                />
+              </div>
+              <p className="mt-1 truncate text-[10px] text-ink-muted tabular-nums sm:text-[11px]">
                 Trong {daysInfo.daysPassed} ngày đã qua
               </p>
             </Card>
 
-            <Card padding="sm">
-              <p className="text-xs font-medium text-ink-muted">TB chi tiêu / tuần</p>
-              <p className="mt-2 text-xl font-bold tracking-tight text-brand-text tabular-nums">
-                {formatCurrency(weekly?.average_weekly_expense ?? totalSpent / 4, currency)}
-              </p>
-              <p className="mt-1 text-[11px] text-ink-muted">Chu kỳ 4 tuần</p>
+            <Card padding="none" className="p-3 sm:p-4">
+              <p className="truncate text-[11px] font-medium text-ink-muted sm:text-xs">TB chi / tuần</p>
+              <div className="mt-1.5 truncate">
+                <MoneyAmount
+                  amount={weekly?.average_weekly_expense ?? totalSpent / 4}
+                  currency={currency}
+                  className="text-base font-bold text-brand-text sm:text-xl"
+                />
+              </div>
+              <p className="mt-1 truncate text-[10px] text-ink-muted sm:text-[11px]">Chu kỳ 4 tuần</p>
             </Card>
 
-            <Card padding="sm">
-              <p className="text-xs font-medium text-ink-muted">Dự kiến đủ ngân sách</p>
-              <p className="mt-2 text-xl font-bold tracking-tight text-ink tabular-nums">
+            <Card padding="none" className="p-3 sm:p-4">
+              <p className="truncate text-[11px] font-medium text-ink-muted sm:text-xs">Đủ ngân sách</p>
+              <p className="mt-1.5 truncate text-base font-bold tracking-tight text-ink tabular-nums sm:text-xl">
                 {forecastDaysLeft === null ? '—' : `${forecastDaysLeft} ngày`}
               </p>
-              <p className="mt-1 text-[11px] text-ink-muted tabular-nums">
+              <p className="mt-1 truncate text-[10px] text-ink-muted tabular-nums sm:text-[11px]">
                 Còn {daysInfo.daysLeft} ngày đến hết kỳ
               </p>
             </Card>
 
-            <Card padding="sm">
-              <p className="text-xs font-medium text-ink-muted">Tỷ lệ giữ lại (Thu - Chi)</p>
+            <Card padding="none" className="p-3 sm:p-4">
+              <p className="truncate text-[11px] font-medium text-ink-muted sm:text-xs">Tỷ lệ giữ lại</p>
               <p
-                className={`mt-2 text-xl font-bold tracking-tight tabular-nums ${
+                className={`mt-1.5 truncate text-base font-bold tracking-tight tabular-nums sm:text-xl ${
                   savingsRate === null
                     ? 'text-ink-muted'
                     : savingsRate >= 0
@@ -307,25 +315,25 @@ export const AnalyticsPage: React.FC = () => {
               >
                 {savingsRate === null ? '—' : formatPercent(savingsRate, 0)}
               </p>
-              <p className="mt-1 text-[11px] text-ink-muted tabular-nums">
+              <p className="mt-1 truncate text-[10px] text-ink-muted tabular-nums sm:text-[11px]">
                 Thu: {formatCurrency(totalIncome, currency)}
               </p>
             </Card>
           </div>
 
-          {/* Period-over-Period Comparison (MoM) */}
+          {/* Period-over-Period Comparison (MoM — Compact 2+1 Grid on Mobile) */}
           {prevSummary && (
-            <Card padding="md">
-              <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-                <div>
+            <Card padding="sm" className="sm:p-5">
+              <div className="mb-2.5 flex items-center justify-between gap-2 sm:mb-3">
+                <div className="min-w-0">
                   <h3 className="text-sm font-semibold text-ink">So sánh với kỳ trước</h3>
-                  <p className="text-[11px] text-ink-muted tabular-nums">
+                  <p className="truncate text-[11px] text-ink-muted tabular-nums">
                     Kỳ trước: {getPeriodRangeLabel(prevSummary.budget_period.start_date, prevSummary.budget_period.end_date)}
                   </p>
                 </div>
-                <Badge tone="brand">MoM</Badge>
+                <Badge tone="brand" className="shrink-0">MoM</Badge>
               </div>
-              <div className="grid grid-cols-1 gap-3 sm:grid-cols-3 tabular-nums">
+              <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 sm:gap-3 tabular-nums">
                 {(() => {
                   const spentDiff = summary.total_spent - prevSummary.total_spent;
                   const spentPct =
@@ -341,13 +349,17 @@ export const AnalyticsPage: React.FC = () => {
                   const burnDiff = burnRate - prevBurn;
                   return (
                     <>
-                      <div className="rounded-xl border border-hairline bg-subtle/45 p-3">
-                        <p className="text-[11px] text-ink-muted">Tổng chi tiêu</p>
-                        <p className="mt-1 text-sm font-bold text-ink">
-                          {formatCurrency(summary.total_spent, currency)}
-                        </p>
+                      <div className="min-w-0 rounded-xl border border-hairline bg-subtle/45 p-2.5 sm:p-3">
+                        <p className="truncate text-[10px] text-ink-muted sm:text-[11px]">Tổng chi tiêu</p>
+                        <div className="mt-1 truncate">
+                          <MoneyAmount
+                            amount={summary.total_spent}
+                            currency={currency}
+                            className="text-xs font-bold sm:text-sm"
+                          />
+                        </div>
                         <p
-                          className={`mt-1 text-[11px] font-semibold ${
+                          className={`mt-1 truncate text-[10px] font-semibold sm:text-[11px] ${
                             spentDiff > 0 ? 'text-exceeded' : spentDiff < 0 ? 'text-safe' : 'text-ink-muted'
                           }`}
                         >
@@ -356,13 +368,17 @@ export const AnalyticsPage: React.FC = () => {
                           {spentPct !== null ? ` (${spentPct > 0 ? '+' : ''}${spentPct.toFixed(0)}%)` : ''}
                         </p>
                       </div>
-                      <div className="rounded-xl border border-hairline bg-subtle/45 p-3">
-                        <p className="text-[11px] text-ink-muted">Tổng thu nhập</p>
-                        <p className="mt-1 text-sm font-bold text-ink">
-                          {formatCurrency(incomeNow, currency)}
-                        </p>
+                      <div className="min-w-0 rounded-xl border border-hairline bg-subtle/45 p-2.5 sm:p-3">
+                        <p className="truncate text-[10px] text-ink-muted sm:text-[11px]">Tổng thu nhập</p>
+                        <div className="mt-1 truncate">
+                          <MoneyAmount
+                            amount={incomeNow}
+                            currency={currency}
+                            className="text-xs font-bold sm:text-sm"
+                          />
+                        </div>
                         <p
-                          className={`mt-1 text-[11px] font-semibold ${
+                          className={`mt-1 truncate text-[10px] font-semibold sm:text-[11px] ${
                             incomeDiff > 0 ? 'text-safe' : incomeDiff < 0 ? 'text-exceeded' : 'text-ink-muted'
                           }`}
                         >
@@ -371,18 +387,20 @@ export const AnalyticsPage: React.FC = () => {
                           {incomePct !== null ? ` (${incomePct > 0 ? '+' : ''}${incomePct.toFixed(0)}%)` : ''}
                         </p>
                       </div>
-                      <div className="rounded-xl border border-hairline bg-subtle/45 p-3">
-                        <p className="text-[11px] text-ink-muted">Chi trung bình / ngày</p>
-                        <p className="mt-1 text-sm font-bold text-ink">
-                          {formatCurrency(burnRate, currency)}/ngày
-                        </p>
+                      <div className="col-span-2 flex items-center justify-between gap-2 rounded-xl border border-hairline bg-subtle/45 p-2.5 sm:col-span-1 sm:block sm:p-3">
+                        <div className="min-w-0">
+                          <p className="text-[10px] text-ink-muted sm:text-[11px]">Chi TB / ngày</p>
+                          <p className="mt-0.5 text-xs font-bold text-ink sm:mt-1 sm:text-sm">
+                            {formatCurrency(burnRate, currency)}/ngày
+                          </p>
+                        </div>
                         <p
-                          className={`mt-1 text-[11px] font-semibold ${
+                          className={`shrink-0 text-[10px] font-semibold sm:mt-1 sm:text-[11px] ${
                             burnDiff > 0 ? 'text-exceeded' : burnDiff < 0 ? 'text-safe' : 'text-ink-muted'
                           }`}
                         >
                           {burnDiff > 0 ? '+' : ''}
-                          {formatCurrency(burnDiff, currency)}/ngày so với kỳ trước
+                          {formatCurrency(burnDiff, currency)}/ngày
                         </p>
                       </div>
                     </>

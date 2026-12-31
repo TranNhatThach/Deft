@@ -17,9 +17,9 @@ export const LegalPage: React.FC<LegalPageProps> = ({ docKey }) => {
     <div className="min-h-screen bg-canvas text-ink">
       <header className="sticky top-0 z-20 border-b border-hairline bg-surface/95 backdrop-blur-md">
         <div className="mx-auto flex h-14 max-w-4xl items-center justify-between gap-3 px-4 sm:px-6">
-          <Link to="/" className="flex items-center gap-2 text-ink hover:opacity-90">
+          <Link to="/" className="flex shrink-0 items-center gap-2 text-ink hover:opacity-90">
             <BrandMark size={26} withAccessory={false} />
-            <span className="text-sm font-semibold tracking-tight">DEFT</span>
+            <span className="hidden text-sm font-semibold tracking-tight sm:inline">DEFT</span>
           </Link>
 
           <nav aria-label="Tài liệu pháp lý" className="flex items-center gap-1">
@@ -30,7 +30,7 @@ export const LegalPage: React.FC<LegalPageProps> = ({ docKey }) => {
                   key={item.key}
                   to={item.path}
                   aria-current={active ? 'page' : undefined}
-                  className={`whitespace-nowrap rounded-lg px-2.5 py-1.5 text-xs font-medium transition-colors ${
+                  className={`whitespace-nowrap rounded-lg px-2 py-1.5 text-[11px] font-medium transition-colors sm:px-2.5 sm:text-xs ${
                     active
                       ? 'bg-brand-soft text-brand-text'
                       : 'text-ink-secondary hover:bg-subtle hover:text-ink'
@@ -79,7 +79,11 @@ export const LegalPage: React.FC<LegalPageProps> = ({ docKey }) => {
                   </ul>
                 )}
                 {section.table && (
-                  <div className="overflow-x-auto rounded-xl border border-hairline">
+                  <div className="space-y-1.5">
+                    <p className="text-[11px] text-ink-muted sm:hidden">
+                      Vuốt ngang để xem đầy đủ bảng →
+                    </p>
+                    <div className="overflow-x-auto rounded-xl border border-hairline">
                     <table className="w-full min-w-[540px] border-collapse text-left text-xs">
                       <thead className="bg-subtle/70 text-ink">
                         <tr>
@@ -105,6 +109,7 @@ export const LegalPage: React.FC<LegalPageProps> = ({ docKey }) => {
                         ))}
                       </tbody>
                     </table>
+                  </div>
                   </div>
                 )}
               </section>

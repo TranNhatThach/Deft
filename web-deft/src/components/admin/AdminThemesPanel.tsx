@@ -191,7 +191,7 @@ export const AdminThemesPanel: React.FC<AdminThemesPanelProps> = ({ overview }) 
             <div>
               <h3 className="text-sm font-bold text-ink">Phân bổ ThemeSkin V2 thực tế</h3>
               <p className="text-[11px] text-ink-muted">
-                Tổng hợp từ `user.ui_preferences.packSelection` trên {totalUsers} tài khoản
+                Tổng hợp từ <code className="rounded bg-subtle px-1 py-0.5 font-mono text-[11px] text-ink">user.ui_preferences.packSelection</code> trên {totalUsers} tài khoản
               </p>
             </div>
             <Badge tone="brand">Đang dùng: {activePack.name}</Badge>
@@ -255,7 +255,7 @@ export const AdminThemesPanel: React.FC<AdminThemesPanelProps> = ({ overview }) 
       <Card className="p-4 sm:p-5">
         <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
           <div>
-            <h3 className="text-sm font-bold text-ink">Theme phát hành trên server (`published_themes`)</h3>
+            <h3 className="text-sm font-bold text-ink">Theme phát hành trên server (<code className="rounded bg-subtle px-1 py-0.5 font-mono text-[11px] text-ink">published_themes</code>)</h3>
             <p className="text-[11px] text-ink-muted">
               Mọi theme ở trạng thái <strong>Đã phát hành</strong> tự động xuất hiện trong Theme Gallery của người dùng qua <code className="font-mono">GET /themes</code>.
             </p>

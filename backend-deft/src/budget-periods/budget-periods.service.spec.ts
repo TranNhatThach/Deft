@@ -57,7 +57,7 @@ describe('BudgetPeriodsService', () => {
       where: { user_id: 'user-1', status: 'open' },
       data: { status: 'closed' },
     });
-    expect(res.formatted_total_limit).toBe('15.000.000 ₫');
+    expect(res.formatted_total_limit).toBe('15.000.000 đ');
   });
 
   it('rejects start_date >= end_date and overflow amounts via DTO', async () => {

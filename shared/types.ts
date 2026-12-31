@@ -566,12 +566,44 @@ export const API_PATHS = {
     THEMES: '/admin/themes',
     THEME_STATUS: (id: string) => `/admin/themes/${id}/status`,
     THEME_BY_ID: (id: string) => `/admin/themes/${id}`,
+    ACTIVITY_LOGS: '/admin/activity-logs',
+    ACTIVITY_LOGS_PRUNE: '/admin/activity-logs/prune',
   },
 } as const;
 
 export type FeedbackCategory = 'bug' | 'ux' | 'feature' | 'other';
 export type FeedbackStatus = 'open' | 'triaged' | 'resolved' | 'dismissed';
 export type FeedbackPlatform = 'web' | 'mobile' | 'mobile-web';
+export type ActivityCategory = 'auth' | 'feature' | 'admin';
+
+export interface AdminActivityLogItem {
+  id: string;
+  user_id: string | null;
+  category: ActivityCategory;
+  action: string;
+  platform?: string | null;
+  metadata?: Record<string, unknown> | null;
+  created_at: string;
+  actor: {
+    display_name: string;
+    masked_email: string;
+  } | null;
+}
+
+export interface QueryAdminActivityLogsDto {
+  category?: ActivityCategory;
+  action?: string;
+  search?: string;
+  days?: number;
+  page?: number;
+  limit?: number;
+}
+
+export interface PruneActivityLogsResponse {
+  deleted_count: number;
+  retention_days: number;
+  cutoff_date: string;
+}
 
 export interface Feedback {
   id: string;

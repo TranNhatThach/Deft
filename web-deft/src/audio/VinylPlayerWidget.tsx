@@ -45,7 +45,7 @@ export const VinylPlayerWidget: React.FC = () => {
   };
 
   return (
-    <div className="fixed right-3 bottom-[calc(5.85rem+env(safe-area-inset-bottom))] z-30 flex flex-col items-end gap-2.5 lg:right-5 lg:bottom-5">
+    <div className="fixed right-3 bottom-[calc(5.85rem+env(safe-area-inset-bottom))] z-30 flex flex-col items-end gap-2.5 lg:right-2.5 lg:bottom-2.5">
       {/* Expanded Mini Vinyl Turntable Popover */}
       {panelOpen && (
         <section
@@ -272,7 +272,7 @@ export const VinylPlayerWidget: React.FC = () => {
         aria-label={panelOpen ? 'Thu gọn máy đĩa than' : 'Mở máy phát nhạc đĩa than'}
         aria-expanded={panelOpen}
         title={isPlaying ? `Đang phát: ${currentTitle}` : 'Bật nhạc nền thư giãn'}
-        className="card-elevated group relative flex h-12 w-12 items-center justify-center rounded-full border border-hairline bg-surface p-1 shadow-lg transition-transform hover:scale-105 active:scale-95"
+        className="card-elevated group relative flex h-11 w-11 items-center justify-center rounded-full border border-hairline bg-surface p-1 opacity-85 shadow-lg transition-all hover:scale-105 hover:opacity-100 active:scale-95 lg:h-10 lg:w-10"
       >
         <span
           className={`vinyl-disc relative flex h-full w-full items-center justify-center rounded-full bg-slate-900 ${

@@ -3,6 +3,7 @@ import {
   NotFoundException,
   ForbiddenException,
   BadRequestException,
+  Optional,
 } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
@@ -20,12 +21,14 @@ import {
   UserPreferences,
 } from '../common/utils/user-prefs.util';
 import { findOpenPeriodForDate } from '../common/utils/budget-period.util';
+import { ActivityLogService } from '../activity/activity-log.service';
 
 @Injectable()
 export class SavingsGoalsService {
   constructor(
     private prisma: PrismaService,
     private budgetAlerts: BudgetAlertsService,
+    @Optional() private activityLog?: ActivityLogService,
   ) {}
 
   private serializeGoal(goal: any, currency: string) {
@@ -158,6 +161,12 @@ export class SavingsGoalsService {
         saved_amount: 0,
         deadline,
       },
+    });
+    void this.activityLog?.record({
+      userId,
+      category: 'feature',
+      action: 'goal.created',
+      metadata: { has_deadline: Boolean(dto.deadline) },
     });
     return this.serializeGoal(goal, currency);
   }

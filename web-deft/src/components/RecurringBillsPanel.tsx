@@ -20,7 +20,7 @@ import { Icon } from './Icon';
 import { ConfirmDialog } from './ConfirmDialog';
 import { TableSkeleton } from './Skeleton';
 import { EmptyState, ErrorBanner } from './StateViews';
-import { Badge, Button, Card, Input, Select } from './ui';
+import { Badge, Button, Card, Input, MoneyAmount, Select } from './ui';
 
 const FREQUENCY_LABELS: Record<RecurringFrequency, string> = {
   daily: 'Hàng ngày',
@@ -220,14 +220,13 @@ export const RecurringBillsPanel: React.FC<RecurringBillsPanelProps> = ({ catego
                     </div>
 
                     <div className="flex flex-wrap items-center justify-between gap-2 sm:justify-end">
-                      <span
-                        className={`text-sm font-bold tabular-nums ${
-                          isExpense ? 'text-exceeded' : 'text-safe'
-                        }`}
-                      >
-                        {item.formatted_amount ??
-                          `${isExpense ? '-' : '+'}${formatCurrency(item.amount, currency)}`}
-                      </span>
+                      <MoneyAmount
+                        amount={item.amount}
+                        currency={currency}
+                        sign={isExpense ? '-' : '+'}
+                        tone={isExpense ? 'expense' : 'income'}
+                        className="text-sm font-semibold"
+                      />
                       <div className="flex items-center gap-1">
                         {item.is_active && (
                           <Button

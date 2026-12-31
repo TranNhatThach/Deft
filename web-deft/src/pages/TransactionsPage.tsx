@@ -20,7 +20,7 @@ import { ConfirmDialog } from '@/components/ConfirmDialog';
 import { SmartQuickAddBar } from '@/components/SmartQuickAddBar';
 import { TableSkeleton } from '@/components/Skeleton';
 import { EmptyState, ErrorBanner } from '@/components/StateViews';
-import { Button, Card, TransactionItem } from '@/components/ui';
+import { Button, Card, MoneyAmount, TransactionItem } from '@/components/ui';
 
 const PAGE_LIMIT = 20;
 const CSV_MAX_ROWS = 2000;
@@ -45,6 +45,7 @@ export const TransactionsPage: React.FC = () => {
   const [maxAmount, setMaxAmount] = useState<string>('');
   const [sortBy, setSortBy] = useState<TransactionSortOption>('date_desc');
   const [page, setPage] = useState<number>(1);
+  const [showMobileFilters, setShowMobileFilters] = useState<boolean>(false);
 
   const [rows, setRows] = useState<Transaction[]>([]);
   const [total, setTotal] = useState<number>(0);
@@ -365,28 +366,34 @@ export const TransactionsPage: React.FC = () => {
     setSearchParams({}, { replace: true });
   };
 
+  const advancedFilterCount = [
+    categoryFilter,
+    periodFilter,
+    minAmount.trim(),
+    maxAmount.trim(),
+    sortBy !== 'date_desc' ? '1' : '',
+  ].filter(Boolean).length;
+
   const hasFilters = Boolean(
     search.trim() ||
       typeFilter !== 'all' ||
-      categoryFilter ||
-      periodFilter ||
-      minAmount.trim() ||
-      maxAmount.trim() ||
-      sortBy !== 'date_desc',
+      advancedFilterCount > 0,
   );
 
   return (
-    <div className="space-y-4">
-      {/* Page Header */}
-      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-        <div>
-          <h2 className="text-lg font-bold tracking-tight text-ink">Sổ giao dịch</h2>
-          <p className="mt-0.5 text-xs text-ink-muted tabular-nums">
-            {total} giao dịch phù hợp bộ lọc hiện tại.
+    <div className="space-y-3.5 sm:space-y-4">
+      {/* Compact 1-Row Page Header on Mobile */}
+      <div className="flex items-center justify-between gap-2">
+        <div className="min-w-0">
+          <h2 className="truncate text-base font-bold tracking-tight text-ink sm:text-lg">
+            Sổ giao dịch
+          </h2>
+          <p className="mt-0.5 text-[11px] text-ink-muted tabular-nums sm:text-xs">
+            {total} giao dịch phù hợp
           </p>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2">
+        <div className="flex shrink-0 items-center gap-1.5 sm:gap-2">
           <Button
             variant="secondary"
             size="sm"
@@ -394,16 +401,20 @@ export const TransactionsPage: React.FC = () => {
             loading={exportingCsv}
             onClick={() => void handleExportCsv()}
             disabled={total === 0}
+            className="whitespace-nowrap"
           >
-            Xuất CSV ({total})
+            <span className="sm:hidden">CSV</span>
+            <span className="hidden sm:inline">Xuất CSV ({total})</span>
           </Button>
           <Button
             variant="primary"
             size="sm"
             leftIcon="plus"
             onClick={() => openDrawer({ type: 'transaction', defaultType: 'expense' })}
+            className="whitespace-nowrap"
           >
-            Ghi giao dịch
+            <span className="sm:hidden">Ghi</span>
+            <span className="hidden sm:inline">Ghi giao dịch</span>
           </Button>
         </div>
       </div>
@@ -411,30 +422,52 @@ export const TransactionsPage: React.FC = () => {
       {/* Smart Natural-Language Quick-Add */}
       {categories.length > 0 && <SmartQuickAddBar categories={categories} />}
 
-      {/* Mobile-First Filter Toolbar */}
+      {/* Mobile-First Collapsible Filter Toolbar */}
       <Card padding="sm" className="space-y-2.5">
-        <div className="flex flex-col gap-2.5 md:flex-row md:items-center">
-          <div className="relative min-w-0 flex-1">
-            <Icon
-              name="search"
-              size={15}
-              className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-ink-muted"
-            />
-            <label htmlFor="txn-search" className="sr-only">
-              Tìm theo ghi chú hoặc danh mục
-            </label>
-            <input
-              id="txn-search"
-              type="search"
-              maxLength={100}
-              value={search}
-              onChange={(e) => {
-                setSearch(e.target.value);
-                setPage(1);
-              }}
-              placeholder="Tìm ghi chú, nội dung giao dịch..."
-              className="h-10 w-full rounded-xl border border-hairline bg-subtle/60 pl-9 pr-3 text-sm text-ink placeholder:text-ink-muted focus:border-brand focus:bg-surface focus:outline-none focus:ring-2 focus:ring-brand/15 md:text-xs"
-            />
+        <div className="flex flex-col gap-2 md:flex-row md:items-center md:gap-2.5">
+          <div className="flex min-w-0 flex-1 items-center gap-2">
+            <div className="relative min-w-0 flex-1">
+              <Icon
+                name="search"
+                size={15}
+                className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-ink-muted"
+              />
+              <label htmlFor="txn-search" className="sr-only">
+                Tìm theo ghi chú hoặc danh mục
+              </label>
+              <input
+                id="txn-search"
+                type="search"
+                maxLength={100}
+                value={search}
+                onChange={(e) => {
+                  setSearch(e.target.value);
+                  setPage(1);
+                }}
+                placeholder="Tìm ghi chú, nội dung giao dịch..."
+                className="h-10 w-full rounded-xl border border-hairline bg-subtle/60 pl-9 pr-3 text-sm text-ink placeholder:text-ink-muted focus:border-brand focus:bg-surface focus:outline-none focus:ring-2 focus:ring-brand/15 md:text-xs"
+              />
+            </div>
+
+            <button
+              type="button"
+              aria-expanded={showMobileFilters}
+              aria-label="Bật tắt bộ lọc nâng cao"
+              onClick={() => setShowMobileFilters((prev) => !prev)}
+              className={`inline-flex h-10 shrink-0 items-center gap-1.5 rounded-xl border px-3 text-xs font-semibold transition-colors md:hidden ${
+                showMobileFilters || advancedFilterCount > 0
+                  ? 'border-brand-border bg-brand-soft text-brand-text'
+                  : 'border-hairline bg-subtle/60 text-ink-secondary hover:text-ink'
+              }`}
+            >
+              <Icon name="sliders-horizontal" size={14} forceLucide />
+              <span>Lọc</span>
+              {advancedFilterCount > 0 && (
+                <span className="flex h-4 min-w-4 items-center justify-center rounded-full bg-brand px-1 text-[10px] font-bold text-white tabular-nums">
+                  {advancedFilterCount}
+                </span>
+              )}
+            </button>
           </div>
 
           <div
@@ -469,14 +502,18 @@ export const TransactionsPage: React.FC = () => {
           </div>
         </div>
 
-        {/* Category, Period, Amount Range & Sort */}
-        <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:flex lg:flex-wrap lg:items-center">
+        {/* Category, Period, Amount Range & Sort (Collapsed on mobile until toggled) */}
+        <div
+          className={`${
+            showMobileFilters ? 'grid' : 'hidden'
+          } grid-cols-2 gap-2 md:grid md:grid-cols-2 lg:flex lg:flex-wrap lg:items-center`}
+        >
           <select
             id="txn-category-filter"
             aria-label="Lọc theo danh mục"
             value={categoryFilter}
             onChange={(e) => handleCategoryChange(e.target.value)}
-            className="h-10 w-full rounded-xl border border-hairline bg-subtle/60 px-3 text-xs font-medium text-ink focus:border-brand focus:bg-surface focus:outline-none lg:w-auto lg:min-w-[160px]"
+            className="col-span-2 h-10 w-full rounded-xl border border-hairline bg-subtle/60 px-3 text-xs font-medium text-ink focus:border-brand focus:bg-surface focus:outline-none sm:col-span-1 lg:w-auto lg:min-w-[160px]"
           >
             <option value="">Tất cả danh mục</option>
             {categories.map((cat) => (
@@ -491,7 +528,7 @@ export const TransactionsPage: React.FC = () => {
             aria-label="Lọc theo kỳ ngân sách"
             value={periodFilter}
             onChange={(e) => handlePeriodChange(e.target.value)}
-            className="h-10 w-full rounded-xl border border-hairline bg-subtle/60 px-3 text-xs font-medium text-ink tabular-nums focus:border-brand focus:bg-surface focus:outline-none lg:w-auto lg:min-w-[170px]"
+            className="col-span-2 h-10 w-full rounded-xl border border-hairline bg-subtle/60 px-3 text-xs font-medium text-ink tabular-nums focus:border-brand focus:bg-surface focus:outline-none sm:col-span-1 lg:w-auto lg:min-w-[170px]"
           >
             <option value="">Tất cả kỳ ngân sách</option>
             {periods.map((period) => (
@@ -537,7 +574,7 @@ export const TransactionsPage: React.FC = () => {
               setSortBy(e.target.value as TransactionSortOption);
               setPage(1);
             }}
-            className="h-10 w-full rounded-xl border border-hairline bg-subtle/60 px-3 text-xs font-medium text-ink focus:border-brand focus:bg-surface focus:outline-none lg:w-auto"
+            className="col-span-2 h-10 w-full rounded-xl border border-hairline bg-subtle/60 px-3 text-xs font-medium text-ink focus:border-brand focus:bg-surface focus:outline-none sm:col-span-1 lg:w-auto"
           >
             <option value="date_desc">Mới nhất</option>
             <option value="date_asc">Cũ nhất</option>
@@ -546,7 +583,13 @@ export const TransactionsPage: React.FC = () => {
           </select>
 
           {hasFilters && (
-            <Button variant="ghost" size="sm" leftIcon="rotate-ccw" onClick={resetFilters}>
+            <Button
+              variant="ghost"
+              size="sm"
+              leftIcon="rotate-ccw"
+              onClick={resetFilters}
+              className="col-span-2 justify-self-start lg:col-span-1"
+            >
               Đặt lại
             </Button>
           )}
@@ -577,50 +620,85 @@ export const TransactionsPage: React.FC = () => {
 
       {error && <ErrorBanner message={error} onRetry={() => void fetchTransactions()} />}
 
-      {/* Summary Strip */}
+      {/* Summary Strip (Compact 2+1 Bento on Mobile) */}
       {!loading && rows.length > 0 && (
-        <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
-          <Card padding="sm" className="flex items-center justify-between gap-2">
+        <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-3 sm:gap-3">
+          <Card padding="none" className="flex items-center justify-between gap-2 p-3 sm:p-3.5">
             <div className="min-w-0">
-              <p className="text-[11px] font-medium text-ink-muted">Tổng chi (trang này)</p>
-              <p className="mt-0.5 truncate text-base font-bold tracking-tight text-exceeded tabular-nums">
-                -{formatCurrency(summaryMetrics.totalExpense, currency)}
+              <p className="truncate text-[10px] font-medium text-ink-muted sm:text-[11px]">
+                Tổng chi <span className="hidden sm:inline">(trang này)</span>
               </p>
+              <div className="mt-0.5 truncate">
+                <MoneyAmount
+                  amount={summaryMetrics.totalExpense}
+                  currency={currency}
+                  sign="-"
+                  tone="expense"
+                  className="text-sm font-bold sm:text-base"
+                />
+              </div>
             </div>
-            <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-exceeded/10 text-exceeded">
+            <span className="hidden h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-subtle text-ink-secondary sm:flex">
               <Icon name="arrow-up-right" size={16} />
             </span>
           </Card>
 
-          <Card padding="sm" className="flex items-center justify-between gap-2">
+          <Card padding="none" className="flex items-center justify-between gap-2 p-3 sm:p-3.5">
             <div className="min-w-0">
-              <p className="text-[11px] font-medium text-ink-muted">Tổng thu (trang này)</p>
-              <p className="mt-0.5 truncate text-base font-bold tracking-tight text-safe tabular-nums">
-                +{formatCurrency(summaryMetrics.totalIncome, currency)}
+              <p className="truncate text-[10px] font-medium text-ink-muted sm:text-[11px]">
+                Tổng thu <span className="hidden sm:inline">(trang này)</span>
               </p>
+              <div className="mt-0.5 truncate">
+                <MoneyAmount
+                  amount={summaryMetrics.totalIncome}
+                  currency={currency}
+                  sign="+"
+                  tone="income"
+                  className="text-sm font-bold sm:text-base"
+                />
+              </div>
             </div>
-            <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-safe/10 text-safe">
+            <span className="hidden h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-safe/10 text-safe sm:flex">
               <Icon name="arrow-down-left" size={16} />
             </span>
           </Card>
 
-          <Card padding="sm" className="flex items-center justify-between gap-2">
-            <div className="min-w-0">
+          <Card padding="none" className="col-span-2 flex items-center justify-between gap-2 p-3 sm:col-span-1 sm:p-3.5">
+            <p className="text-[11px] font-medium text-ink-muted sm:hidden">Chênh lệch ròng</p>
+            <div className="hidden min-w-0 sm:block">
               <p className="text-[11px] font-medium text-ink-muted">Chênh lệch ròng</p>
-              <p
-                className={`mt-0.5 truncate text-base font-bold tracking-tight tabular-nums ${
-                  summaryMetrics.netCashflow > 0
-                    ? 'text-safe'
-                    : summaryMetrics.netCashflow < 0
-                      ? 'text-exceeded'
-                      : 'text-ink'
-                }`}
-              >
-                {summaryMetrics.netCashflow > 0 ? '+' : ''}
-                {formatCurrency(summaryMetrics.netCashflow, currency)}
-              </p>
+              <div className="mt-0.5 truncate">
+                <MoneyAmount
+                  amount={summaryMetrics.netCashflow}
+                  currency={currency}
+                  sign="auto"
+                  tone={
+                    summaryMetrics.netCashflow > 0
+                      ? 'income'
+                      : summaryMetrics.netCashflow < 0
+                        ? 'danger'
+                        : 'neutral'
+                  }
+                  className="text-base font-bold"
+                />
+              </div>
             </div>
-            <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-brand-soft text-brand-text">
+            <div className="sm:hidden">
+              <MoneyAmount
+                amount={summaryMetrics.netCashflow}
+                currency={currency}
+                sign="auto"
+                tone={
+                  summaryMetrics.netCashflow > 0
+                    ? 'income'
+                    : summaryMetrics.netCashflow < 0
+                      ? 'danger'
+                      : 'neutral'
+                }
+                className="text-sm font-bold"
+              />
+            </div>
+            <span className="hidden h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-brand-soft text-brand-text sm:flex">
               <Icon name="wallet" size={16} />
             </span>
           </Card>
@@ -666,14 +744,13 @@ export const TransactionsPage: React.FC = () => {
                 <span className="text-xs font-semibold text-ink-secondary">{group.label}</span>
                 <div className="flex items-center gap-3 text-xs tabular-nums">
                   <span className="text-ink-muted">{group.items.length} mục</span>
-                  <span
-                    className={`font-semibold ${
-                      group.net > 0 ? 'text-safe' : group.net < 0 ? 'text-exceeded' : 'text-ink-muted'
-                    }`}
-                  >
-                    {group.net > 0 ? '+' : ''}
-                    {formatCurrency(group.net, currency)}
-                  </span>
+                  <MoneyAmount
+                    amount={group.net}
+                    currency={currency}
+                    sign="auto"
+                    tone={group.net > 0 ? 'income' : 'neutral'}
+                    className={`font-semibold ${group.net > 0 ? '' : 'text-ink-secondary'}`}
+                  />
                 </div>
               </div>
               <div className="divide-y divide-hairline">

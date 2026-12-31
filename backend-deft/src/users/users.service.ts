@@ -1,10 +1,11 @@
-import { Injectable, NotFoundException } from '@nestjs/common';
+import { Injectable, NotFoundException, Optional } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { Prisma } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
 import { UpdateUserDto } from './dto/update-user.dto';
 import { formatDateOnly } from '../common/utils/date.util';
 import { serializeUser } from '../common/utils/serializers.util';
+import { ActivityLogService } from '../activity/activity-log.service';
 
 const SAFE_USER_SELECT = {
   id: true,
@@ -24,6 +25,7 @@ export class UsersService {
   constructor(
     private prisma: PrismaService,
     private configService: ConfigService,
+    @Optional() private activityLog?: ActivityLogService,
   ) {}
 
   async getMe(userId: string) {
@@ -71,6 +73,26 @@ export class UsersService {
       select: SAFE_USER_SELECT,
     });
 
+    if (
+      dto.ui_preferences &&
+      typeof dto.ui_preferences === 'object' &&
+      (dto.ui_preferences.packSelection !== undefined || dto.ui_preferences.theme !== undefined)
+    ) {
+      void this.activityLog?.record({
+        userId,
+        category: 'feature',
+        action: 'theme.updated',
+        metadata: {
+          ...(typeof dto.ui_preferences.packSelection === 'string'
+            ? { pack_id: dto.ui_preferences.packSelection }
+            : {}),
+          ...(typeof dto.ui_preferences.theme === 'string'
+            ? { theme: dto.ui_preferences.theme }
+            : {}),
+        },
+      });
+    }
+
     return serializeUser(updated, this.configService);
   }
 
@@ -94,9 +116,18 @@ export class UsersService {
       await tx.savingsGoal.deleteMany({ where: { user_id: userId } });
       await tx.notification.deleteMany({ where: { user_id: userId } });
       await tx.feedback.deleteMany({ where: { user_id: userId } });
+      if ((tx as any).activityLog) {
+        await (tx as any).activityLog.deleteMany({ where: { user_id: userId } });
+      }
       await tx.passwordResetToken.deleteMany({ where: { user_id: userId } });
       await tx.refreshToken.deleteMany({ where: { user_id: userId } });
       await tx.user.delete({ where: { id: userId } });
+    });
+
+    void this.activityLog?.record({
+      userId: null,
+      category: 'auth',
+      action: 'user.account_deleted',
     });
   }
 
@@ -130,6 +161,12 @@ export class UsersService {
         this.prisma.notification.findMany({ where: { user_id: userId }, orderBy: { created_at: 'desc' } }),
         this.prisma.feedback.findMany({ where: { user_id: userId }, orderBy: { created_at: 'desc' } }),
       ]);
+
+    void this.activityLog?.record({
+      userId,
+      category: 'auth',
+      action: 'user.data_exported',
+    });
 
     return {
       exported_at: new Date().toISOString(),

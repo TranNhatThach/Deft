@@ -1,10 +1,12 @@
-import React, { Suspense, lazy, useEffect, useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { SUPPORTED_CURRENCIES } from '@shared/types';
 import { authApi, usersApi } from '@/api/services';
 import { useAuth } from '@/contexts/AuthContext';
+import { useTheme } from '@/contexts/ThemeContext';
 import { useToast } from '@/contexts/ToastContext';
 import { useWorkspace } from '@/contexts/WorkspaceContext';
+import type { BackdropIntensity } from '@/themes';
 import {
   extractApiError,
   isPasswordStrong,
@@ -14,15 +16,23 @@ import {
 import { getStoredReminderPrefs, setStoredReminderPrefs } from '@/utils/storage';
 import { Icon } from '@/components/Icon';
 import { PasswordStrengthChecklist } from '@/components/PasswordStrengthChecklist';
-import { Skeleton } from '@/components/Skeleton';
 import { Badge, Button, Card, Dialog, Input, Select } from '@/components/ui';
-
-const ThemeGallerySection = lazy(() =>
-  import('@/components/ThemeGallerySection').then((m) => ({ default: m.ThemeGallerySection })),
-);
 
 export const SettingsPage: React.FC = () => {
   const { user, setUser, logout, deleteAccount } = useAuth();
+  const {
+    themePreference,
+    setThemePreference,
+    packSelection,
+    activePack,
+    hasThemeOverrides,
+    backdropIntensity,
+    setBackdropIntensity,
+    ambientFxEnabled,
+    setAmbientFxEnabled,
+    decorationsEnabled,
+    setDecorationsEnabled,
+  } = useTheme();
   const { openLegalDoc } = useWorkspace();
   const { showToast } = useToast();
   const navigate = useNavigate();
@@ -396,10 +406,163 @@ export const SettingsPage: React.FC = () => {
         </form>
       </Card>
 
-      {/* Modular Seasonal, Event, Curated & AI Theme Gallery */}
-      <Suspense fallback={<Skeleton className="h-48 w-full rounded-2xl" />}>
-        <ThemeGallerySection />
-      </Suspense>
+      {/* Compact Display & Theme Summary Card (Full catalog & AI Studio live in /themes) */}
+      <Card padding="md" className="space-y-4">
+        <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+          <div className="flex items-center gap-3">
+            <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-brand-soft text-brand-text">
+              <Icon name="palette" size={16} forceLucide />
+            </span>
+            <div>
+              <h3 className="text-sm font-semibold text-ink">Hiển thị &amp; Giao diện</h3>
+              <p className="text-xs text-ink-muted">
+                Chế độ sáng/tối và mức thoải mái hiển thị.
+              </p>
+            </div>
+          </div>
+
+          <div className="inline-flex self-start rounded-xl border border-hairline bg-subtle p-1">
+            {([
+              { id: 'light', label: 'Sáng', icon: 'sun' },
+              { id: 'dark', label: 'Tối', icon: 'moon' },
+              { id: 'system', label: 'Hệ thống', icon: 'settings' },
+            ] as const).map((item) => (
+              <button
+                key={item.id}
+                type="button"
+                aria-pressed={themePreference === item.id}
+                onClick={() => setThemePreference(item.id)}
+                className={`inline-flex h-8 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-lg px-2.5 text-xs font-medium transition-colors ${
+                  themePreference === item.id
+                    ? 'bg-surface font-semibold text-brand-text shadow-xs'
+                    : 'text-ink-secondary hover:text-ink'
+                }`}
+              >
+                <Icon name={item.icon} size={13} forceLucide />
+                {item.label}
+              </button>
+            ))}
+          </div>
+        </div>
+
+        {/* Active Theme Summary Row */}
+        <div className="flex flex-col gap-3 rounded-2xl border border-hairline bg-subtle/45 p-3.5 sm:flex-row sm:items-center sm:justify-between">
+          <div className="flex min-w-0 items-center gap-3">
+            <div className="flex shrink-0 -space-x-1">
+              {activePack.previewSwatches.map((hex, i) => (
+                <span
+                  key={`active-sw-${i}`}
+                  className="h-5 w-5 rounded-full border-2 border-surface"
+                  style={{ backgroundColor: hex }}
+                />
+              ))}
+            </div>
+            <div className="min-w-0">
+              <div className="flex flex-wrap items-center gap-1.5">
+                <span className="truncate text-xs font-bold text-ink">{activePack.name}</span>
+                <Badge tone={hasThemeOverrides ? 'warning' : 'brand'}>
+                  {packSelection === 'auto'
+                    ? 'Tự động theo mùa'
+                    : hasThemeOverrides
+                      ? 'Đã tinh chỉnh lớp'
+                      : 'Đang áp dụng'}
+                </Badge>
+              </div>
+              <p className="mt-0.5 text-[11px] text-ink-muted">
+                Khám phá bộ giao diện mới, xem Story dùng thử hoặc mở Studio AI.
+              </p>
+            </div>
+          </div>
+
+          <div className="flex shrink-0 flex-wrap items-center gap-2">
+            <Button
+              variant="secondary"
+              size="sm"
+              leftIcon="sliders-horizontal"
+              onClick={() => navigate('/themes?tab=customize')}
+            >
+              Tinh chỉnh lớp
+            </Button>
+            <Button
+              variant="primary"
+              size="sm"
+              leftIcon="palette"
+              onClick={() => navigate('/themes')}
+            >
+              Cửa hàng Giao diện
+            </Button>
+          </div>
+        </div>
+
+        {/* Compact Comfort Controls */}
+        <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-3">
+          <div className="flex items-center justify-between gap-2 rounded-xl border border-hairline bg-surface px-3 py-2">
+            <span className="flex items-center gap-1.5 text-xs font-semibold text-ink">
+              <Icon name="image" size={14} className="text-brand-text" forceLucide />
+              Hình nền
+            </span>
+            <div role="group" aria-label="Mức hiển thị hình nền" className="inline-flex rounded-lg bg-subtle p-0.5">
+              {(
+                [
+                  { value: 'off', label: 'Tắt' },
+                  { value: 'subtle', label: 'Vừa' },
+                  { value: 'vivid', label: 'Rõ' },
+                ] as Array<{ value: BackdropIntensity; label: string }>
+              ).map((opt) => (
+                <button
+                  key={opt.value}
+                  type="button"
+                  aria-pressed={backdropIntensity === opt.value}
+                  onClick={() => setBackdropIntensity(opt.value)}
+                  className={`h-6 rounded-md px-2 text-[11px] font-medium transition-colors ${
+                    backdropIntensity === opt.value
+                      ? 'bg-brand-soft font-semibold text-brand-text'
+                      : 'text-ink-secondary hover:text-ink'
+                  }`}
+                >
+                  {opt.label}
+                </button>
+              ))}
+            </div>
+          </div>
+
+          <div className="flex items-center justify-between gap-2 rounded-xl border border-hairline bg-surface px-3 py-2">
+            <span className="flex items-center gap-1.5 text-xs font-semibold text-ink">
+              <Icon name="sparkles" size={14} className="text-brand-text" forceLucide />
+              Hoạt ảnh
+            </span>
+            <button
+              type="button"
+              role="switch"
+              aria-checked={ambientFxEnabled}
+              onClick={() => setAmbientFxEnabled(!ambientFxEnabled)}
+              className={`inline-flex h-7 items-center rounded-lg px-2.5 text-[11px] font-semibold transition-colors ${
+                ambientFxEnabled ? 'bg-brand-soft text-brand-text' : 'bg-subtle text-ink-muted'
+              }`}
+            >
+              {ambientFxEnabled ? 'Bật' : 'Tắt'}
+            </button>
+          </div>
+
+          <div className="flex items-center justify-between gap-2 rounded-xl border border-hairline bg-surface px-3 py-2">
+            <span className="flex items-center gap-1.5 text-xs font-semibold text-ink">
+              <Icon name="heart" size={14} className="text-brand-text" forceLucide />
+              Trang trí
+            </span>
+            <button
+              type="button"
+              role="switch"
+              aria-checked={decorationsEnabled}
+              onClick={() => setDecorationsEnabled(!decorationsEnabled)}
+              className={`inline-flex h-7 items-center rounded-lg px-2.5 text-[11px] font-semibold transition-colors ${
+                decorationsEnabled ? 'bg-brand-soft text-brand-text' : 'bg-subtle text-ink-muted'
+              }`}
+            >
+              {decorationsEnabled ? 'Bật' : 'Tắt'}
+            </button>
+          </div>
+        </div>
+      </Card>
 
       {/* Change Password */}
       <Card padding="md">

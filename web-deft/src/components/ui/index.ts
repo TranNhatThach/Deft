@@ -6,3 +6,4 @@ export { Dialog } from './Dialog';
 export { BottomSheet } from './BottomSheet';
 export { BudgetProgressBar } from './BudgetProgressBar';
 export { TransactionItem } from './TransactionItem';
+export { MoneyAmount, type MoneyAmountProps } from './MoneyAmount';

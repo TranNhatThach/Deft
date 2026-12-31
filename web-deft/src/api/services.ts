@@ -1,5 +1,6 @@
 import {
   API_PATHS,
+  type AdminActivityLogItem,
   type AdminFeedbackItem,
   type AdminOverviewResponse,
   type AdminUserSummary,
@@ -29,7 +30,9 @@ import {
   type Notification,
   type PaginatedNotificationsResponse,
   type PaginatedResponse,
+  type PruneActivityLogsResponse,
   type PublishedThemeRecord,
+  type QueryAdminActivityLogsDto,
   type QueryAdminFeedbackDto,
   type QueryAdminUsersDto,
   type QueryNotificationsDto,
@@ -418,6 +421,30 @@ export const adminApi = {
   async removeTheme(id: string): Promise<{ deleted: boolean; id: string }> {
     const { data } = await apiClient.delete<{ deleted: boolean; id: string }>(
       API_PATHS.ADMIN.THEME_BY_ID(id),
+    );
+    return data;
+  },
+  async listActivityLogs(
+    query: QueryAdminActivityLogsDto = {},
+  ): Promise<PaginatedResponse<AdminActivityLogItem>> {
+    const params: Record<string, string | number> = {
+      page: query.page ?? 1,
+      limit: query.limit ?? 20,
+    };
+    if (query.category) params.category = query.category;
+    if (query.action?.trim()) params.action = query.action.trim();
+    if (query.search?.trim()) params.search = query.search.trim();
+    if (query.days) params.days = query.days;
+    const { data } = await apiClient.get<PaginatedResponse<AdminActivityLogItem>>(
+      API_PATHS.ADMIN.ACTIVITY_LOGS,
+      { params },
+    );
+    return data;
+  },
+  async pruneActivityLogs(retentionDays = 90): Promise<PruneActivityLogsResponse> {
+    const { data } = await apiClient.post<PruneActivityLogsResponse>(
+      API_PATHS.ADMIN.ACTIVITY_LOGS_PRUNE,
+      { retention_days: retentionDays },
     );
     return data;
   },

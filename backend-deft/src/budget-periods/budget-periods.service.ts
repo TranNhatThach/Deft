@@ -3,6 +3,7 @@ import {
   NotFoundException,
   ForbiddenException,
   BadRequestException,
+  Optional,
 } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
 import { CreateBudgetPeriodDto } from './dto/create-budget-period.dto';
@@ -15,6 +16,7 @@ import {
 } from '../common/utils/date.util';
 import { resolveUserCurrency } from '../common/utils/user-prefs.util';
 import { serializeCategory } from '../common/utils/serializers.util';
+import { ActivityLogService } from '../activity/activity-log.service';
 
 const WEEK_BUCKETS: ReadonlyArray<{ week: 1 | 2 | 3 | 4; label: string; day_range: string }> = [
   { week: 1, label: 'Tuần 1', day_range: '1–7' },
@@ -25,7 +27,10 @@ const WEEK_BUCKETS: ReadonlyArray<{ week: 1 | 2 | 3 | 4; label: string; day_rang
 
 @Injectable()
 export class BudgetPeriodsService {
-  constructor(private prisma: PrismaService) {}
+  constructor(
+    private prisma: PrismaService,
+    @Optional() private activityLog?: ActivityLogService,
+  ) {}
 
   private async assertOwnedPeriod(userId: string, id: string) {
     const period = await this.prisma.budgetPeriod.findUnique({ where: { id } });
@@ -106,6 +111,12 @@ export class BudgetPeriodsService {
       });
     });
 
+    void this.activityLog?.record({
+      userId,
+      category: 'feature',
+      action: 'period.created',
+    });
+
     return this.serializePeriod(period, currency);
   }
 
@@ -150,6 +161,11 @@ export class BudgetPeriodsService {
     const updated = await this.prisma.budgetPeriod.update({
       where: { id },
       data: { status: 'closed' },
+    });
+    void this.activityLog?.record({
+      userId,
+      category: 'feature',
+      action: 'period.closed',
     });
     return this.serializePeriod(updated, currency);
   }

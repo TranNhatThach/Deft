@@ -22,9 +22,9 @@ export function formatCurrency(
   const normalizedCurrency = (currency || 'VND').toUpperCase();
 
   if (normalizedCurrency === 'VND' || normalizedCurrency === 'VNĐ') {
-    // Định dạng kiểu Việt Nam: 15.000.000 ₫
+    // Định dạng kiểu Việt Nam: 15.000.000 đ
     const formatted = Math.round(num).toLocaleString('vi-VN');
-    return `${formatted} ₫`;
+    return `${formatted} đ`;
   }
 
   try {

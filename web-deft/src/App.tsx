@@ -30,6 +30,9 @@ const NotificationsPage = lazy(() =>
 const SettingsPage = lazy(() =>
   import('@/pages/SettingsPage').then((m) => ({ default: m.SettingsPage })),
 );
+const ThemeStorePage = lazy(() =>
+  import('@/pages/ThemeStorePage').then((m) => ({ default: m.ThemeStorePage })),
+);
 const AdminPage = lazy(() =>
   import('@/pages/AdminPage').then((m) => ({ default: m.AdminPage })),
 );
@@ -163,6 +166,14 @@ export const App: React.FC = () => (
                     element={
                       <ProtectedLayout>
                         <SettingsPage />
+                      </ProtectedLayout>
+                    }
+                  />
+                  <Route
+                    path="/themes"
+                    element={
+                      <ProtectedLayout>
+                        <ThemeStorePage />
                       </ProtectedLayout>
                     }
                   />

@@ -4,6 +4,7 @@ import {
   ForbiddenException,
   Injectable,
   NotFoundException,
+  Optional,
 } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
 import { BudgetAlertsService } from '../common/services/budget-alerts.service';
@@ -14,6 +15,7 @@ import { formatDateOnly, parseUtcDate, toUtcDateOnly } from '../common/utils/dat
 import { resolveUserPreferences, UserPreferences } from '../common/utils/user-prefs.util';
 import { findOpenPeriodForDate } from '../common/utils/budget-period.util';
 import { serializeCategory, serializeTransaction } from '../common/utils/serializers.util';
+import { ActivityLogService } from '../activity/activity-log.service';
 
 export function advanceRecurringDate(
   date: Date,
@@ -41,6 +43,7 @@ export class RecurringTransactionsService {
   constructor(
     private prisma: PrismaService,
     private budgetAlerts: BudgetAlertsService,
+    @Optional() private activityLog?: ActivityLogService,
   ) {}
 
   private serialize(item: any, currency: string) {
@@ -255,6 +258,16 @@ export class RecurringTransactionsService {
       };
 
       return { transaction, recurring };
+    });
+
+    void this.activityLog?.record({
+      userId,
+      category: 'feature',
+      action: 'recurring.applied',
+      metadata: {
+        type: result.recurring.type,
+        frequency: result.recurring.frequency,
+      },
     });
 
     return {

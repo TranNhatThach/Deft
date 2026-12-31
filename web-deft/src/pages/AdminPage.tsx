@@ -27,6 +27,7 @@ import {
   toDateInputValue,
   triggerFileDownload,
 } from '@/utils/format';
+import { AdminActivityPanel } from '@/components/admin/AdminActivityPanel';
 import { AdminBroadcastPanel } from '@/components/admin/AdminBroadcastPanel';
 import { AdminThemesPanel } from '@/components/admin/AdminThemesPanel';
 import { ConfirmDialog } from '@/components/ConfirmDialog';
@@ -35,7 +36,7 @@ import { Skeleton, TableSkeleton } from '@/components/Skeleton';
 import { EmptyState, ErrorBanner } from '@/components/StateViews';
 import { Badge, Button, Card, Input, Select } from '@/components/ui';
 
-type AdminTab = 'overview' | 'feedback' | 'users' | 'themes' | 'broadcast';
+type AdminTab = 'overview' | 'feedback' | 'users' | 'activity' | 'themes' | 'broadcast';
 
 const STATUS_META: Record<
   FeedbackStatus,
@@ -352,7 +353,7 @@ export const AdminPage: React.FC = () => {
         </div>
         <h2 className="text-base font-bold text-ink">Không có quyền truy cập</h2>
         <p className="mt-1.5 text-sm text-ink-secondary">
-          Tài khoản hiện tại không nằm trong danh sách quản trị (`ADMIN_EMAILS`). Vui lòng liên hệ
+          Tài khoản hiện tại không nằm trong danh sách quản trị (<code className="rounded bg-subtle px-1 py-0.5 font-mono text-[11px] text-ink">ADMIN_EMAILS</code>). Vui lòng liên hệ
           chủ dự án nếu bạn cần quyền vận hành.
         </p>
       </Card>
@@ -447,6 +448,7 @@ export const AdminPage: React.FC = () => {
                 badge: pendingFeedbackCount,
               },
               { id: 'users', label: `Người dùng (${totals?.users ?? usersTotal})`, icon: 'users' },
+              { id: 'activity', label: 'Nhật ký hoạt động', icon: 'activity' },
               { id: 'themes', label: 'Giao diện & Theme', icon: 'palette' },
               { id: 'broadcast', label: 'Thông báo hệ thống', icon: 'bell' },
             ] as Array<{ id: AdminTab; label: string; icon: string; badge?: number }>
@@ -476,7 +478,7 @@ export const AdminPage: React.FC = () => {
 
         {runtime && (
           <span className="text-[11px] text-ink-muted tabular-nums" aria-live="polite">
-            {runtime.admin_count} tài khoản quản trị (`ADMIN_EMAILS`)
+            {runtime.admin_count} tài khoản quản trị (<code className="rounded bg-subtle px-1 py-0.5 font-mono text-[11px] text-ink">ADMIN_EMAILS</code>)
           </span>
         )}
       </div>
@@ -1305,7 +1307,10 @@ export const AdminPage: React.FC = () => {
         </Card>
       )}
 
-      {/* TAB 4: DEFT-NATIVE THEME STUDIO & ADOPTION */}
+      {/* TAB 4: PRIVACY-MINIMIZED ACTIVITY LOGS */}
+      {tab === 'activity' && <AdminActivityPanel />}
+
+      {/* TAB 5: DEFT-NATIVE THEME STUDIO & ADOPTION */}
       {tab === 'themes' && <AdminThemesPanel overview={overview} />}
 
       {/* TAB 5: DEFT-NATIVE SYSTEM BROADCAST */}

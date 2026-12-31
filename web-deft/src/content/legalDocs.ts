@@ -47,6 +47,7 @@ export const LEGAL_DOCUMENTS: Record<LegalDocKey, LegalDocument> = {
           'Thông tin tài khoản: địa chỉ email, tên hiển thị, đơn vị tiền tệ, tùy chọn thông báo và dấu thời gian đồng ý chính sách.',
           'Dữ liệu nghiệp vụ do bạn chủ động nhập: danh mục, kỳ ngân sách, hạn mức, giao dịch thu/chi (và ảnh hóa đơn đính kèm nếu có), giao dịch định kỳ, mục tiêu tiết kiệm và thông báo ngưỡng.',
           'Góp ý trong ứng dụng: nội dung bạn gửi kèm đường dẫn trang hiện tại và nền tảng (web/mobile) để hỗ trợ tái hiện lỗi.',
+          'Nhật ký hoạt động tối giản phục vụ bảo mật & vận hành: chỉ lưu loại sự kiện (ví dụ: đăng nhập, đổi mật khẩu, tạo kỳ, đổi giao diện, xem Wrapped) và dấu thời gian tối đa 90 ngày; tuyệt đối không lưu số tiền, ghi chú giao dịch hay ảnh hóa đơn trong nhật ký, và xóa toàn bộ bản ghi liên kết khi bạn xóa tài khoản.',
           'Bảo mật xác thực: mật khẩu được băm một chiều (bcrypt); refresh token được băm SHA-256 và có thể thu hồi. DEFT không thu thập danh bạ, vị trí GPS, SMS hay mật khẩu ngân hàng.',
         ],
       },
@@ -66,7 +67,7 @@ export const LEGAL_DOCUMENTS: Record<LegalDocKey, LegalDocument> = {
           headers: ['Nhà cung cấp', 'Mục đích', 'Dữ liệu liên quan', 'Khu vực'],
           rows: [
             ['Cloudflare Pages', 'Phân phối giao diện Web (CDN/HTTPS)', 'IP, header yêu cầu HTTP', 'Mạng toàn cầu'].map(String),
-            ['Railway & PostgreSQL', 'Chạy Backend API & lưu trữ CSDL', 'Dữ liệu tài khoản & ngân sách', 'Châu Âu (ams)'],
+            ['Google Cloud Run & PostgreSQL', 'Chạy Backend API & lưu trữ CSDL', 'Dữ liệu tài khoản & ngân sách', 'Hạ tầng đám mây (Cloud Run)'],
             ['Resend', 'Gửi email đặt lại mật khẩu & cảnh báo góp ý', 'Địa chỉ email, nội dung email giao dịch', 'Toàn cầu'],
             ['Google Fonts', 'Tải phông chữ Inter & Nunito', 'IP & header trình duyệt khi tải font', 'Toàn cầu'],
             ['Cloudflare Turnstile (tùy chọn)', 'Chống bot khi đăng ký/đăng nhập (khi bật)', 'Tín hiệu trình duyệt, IP', 'Toàn cầu'],

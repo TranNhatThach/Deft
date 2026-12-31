@@ -1,8 +1,9 @@
-import { Injectable } from '@nestjs/common';
+import { Injectable, Optional } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
 import { MailService } from '../auth/mail.service';
 import { CreateFeedbackDto } from './dto/create-feedback.dto';
 import { QueryFeedbackDto } from './dto/query-feedback.dto';
+import { ActivityLogService } from '../activity/activity-log.service';
 
 /**
  * Strips query strings, fragments, and control characters from client route paths
@@ -24,6 +25,7 @@ export class FeedbackService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly mailService: MailService,
+    @Optional() private readonly activityLog?: ActivityLogService,
   ) {}
 
   private serialize(item: {
@@ -74,6 +76,14 @@ export class FeedbackService {
       platform: created.app_platform,
       userEmail: user?.email ?? null,
       userName: user?.display_name ?? null,
+    });
+
+    void this.activityLog?.record({
+      userId,
+      category: 'feature',
+      action: 'feedback.submitted',
+      platform,
+      metadata: { category: dto.category, platform },
     });
 
     return {

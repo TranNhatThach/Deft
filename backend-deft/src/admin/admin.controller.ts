@@ -23,6 +23,8 @@ import { BroadcastAnnouncementDto } from './dto/broadcast-announcement.dto';
 import { BulkUpdateFeedbackStatusDto } from './dto/bulk-update-feedback-status.dto';
 import { QueryAdminFeedbackDto } from './dto/query-admin-feedback.dto';
 import { QueryAdminUsersDto } from './dto/query-admin-users.dto';
+import { QueryAdminActivityLogsDto } from './dto/query-admin-activity-logs.dto';
+import { PruneActivityLogsDto } from './dto/prune-activity-logs.dto';
 import { UpdateFeedbackStatusDto } from './dto/update-feedback-status.dto';
 
 @Controller('admin')
@@ -109,5 +111,20 @@ export class AdminController {
   @Throttle({ default: { limit: 20, ttl: 60000 } })
   removeTheme(@CurrentUser() admin: UserPayload, @Param('id') id: string) {
     return this.themesService.remove(admin.userId, id);
+  }
+
+  @Get('activity-logs')
+  @Throttle({ default: { limit: 60, ttl: 60000 } })
+  listActivityLogs(@Query() query: QueryAdminActivityLogsDto) {
+    return this.adminService.listActivityLogs(query);
+  }
+
+  @Post('activity-logs/prune')
+  @Throttle({ default: { limit: 10, ttl: 60000 } })
+  pruneActivityLogs(
+    @CurrentUser() admin: UserPayload,
+    @Body() dto: PruneActivityLogsDto,
+  ) {
+    return this.adminService.pruneActivityLogs(admin.userId, dto.retention_days);
   }
 }

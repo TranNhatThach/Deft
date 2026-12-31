@@ -16,6 +16,8 @@ const adminApiMock = {
   upsertTheme: vi.fn(),
   updateThemeStatus: vi.fn(),
   removeTheme: vi.fn(),
+  listActivityLogs: vi.fn(),
+  pruneActivityLogs: vi.fn(),
 };
 
 vi.mock('@/contexts/AuthContext', () => ({
@@ -34,6 +36,8 @@ vi.mock('@/api/services', () => ({
     upsertTheme: (...args: any[]) => adminApiMock.upsertTheme(...args),
     updateThemeStatus: (...args: any[]) => adminApiMock.updateThemeStatus(...args),
     removeTheme: (...args: any[]) => adminApiMock.removeTheme(...args),
+    listActivityLogs: (...args: any[]) => adminApiMock.listActivityLogs(...args),
+    pruneActivityLogs: (...args: any[]) => adminApiMock.pruneActivityLogs(...args),
   },
   themesApi: {
     listPublic: vi.fn().mockResolvedValue({ data: [] }),
@@ -67,6 +71,29 @@ describe('AdminPage (Universal Standard + DEFT v3)', () => {
     Object.values(adminApiMock).forEach((fn) => fn.mockReset());
 
     adminApiMock.listThemes.mockResolvedValue({ data: [] });
+    adminApiMock.listActivityLogs.mockResolvedValue({
+      data: [
+        {
+          id: 'act-1',
+          user_id: 'u-1',
+          category: 'auth',
+          action: 'auth.login',
+          platform: 'web',
+          metadata: null,
+          created_at: '2026-12-30T10:00:00.000Z',
+          actor: { display_name: 'Minh Anh', masked_email: 'mi***@deft.vn' },
+        },
+      ],
+      total: 1,
+      page: 1,
+      limit: 20,
+      totalPages: 1,
+    });
+    adminApiMock.pruneActivityLogs.mockResolvedValue({
+      deleted_count: 5,
+      retention_days: 90,
+      cutoff_date: '2026-10-01T00:00:00.000Z',
+    });
     adminApiMock.upsertTheme.mockResolvedValue({
       id: 'ai-beta-spring-mint',
       name: 'Beta Spring Mint',
@@ -247,6 +274,32 @@ describe('AdminPage (Universal Standard + DEFT v3)', () => {
     renderPage();
     await waitFor(() => {
       expect(screen.getByText('Không có quyền truy cập')).toBeInTheDocument();
+    });
+  });
+
+  it('renders Activity Log tab, filters by category, and confirms pruning old logs', async () => {
+    renderPage();
+    await waitFor(() => {
+      expect(screen.getByRole('tab', { name: 'Nhật ký hoạt động' })).toBeInTheDocument();
+    });
+    fireEvent.click(screen.getByRole('tab', { name: 'Nhật ký hoạt động' }));
+
+    expect((await screen.findAllByText('Đăng nhập')).length).toBeGreaterThan(0);
+    expect(screen.getAllByText('mi***@deft.vn').length).toBeGreaterThan(0);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Tài khoản' }));
+    await waitFor(() => {
+      expect(adminApiMock.listActivityLogs).toHaveBeenCalledWith(
+        expect.objectContaining({ category: 'auth' }),
+      );
+    });
+
+    fireEvent.click(screen.getByRole('button', { name: /Dọn log/ }));
+    expect(screen.getByText('Dọn nhật ký cũ hơn 90 ngày?')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Dọn ngay' }));
+
+    await waitFor(() => {
+      expect(adminApiMock.pruneActivityLogs).toHaveBeenCalledWith(90);
     });
   });
 });

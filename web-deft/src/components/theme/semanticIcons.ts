@@ -15,6 +15,7 @@ export const SEMANTIC_ICON_MAP = {
   'navigation.inbox': 'inbox',
   'navigation.notifications': 'bell',
   'navigation.settings': 'settings',
+  'navigation.themes': 'palette',
   'navigation.admin': 'shield-check',
 
   // Actions

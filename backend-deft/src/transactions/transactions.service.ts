@@ -3,6 +3,7 @@ import {
   NotFoundException,
   ForbiddenException,
   BadRequestException,
+  Optional,
 } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
@@ -14,12 +15,14 @@ import { parseUtcDate, parseUtcDateEnd } from '../common/utils/date.util';
 import { resolveUserPreferences, UserPreferences } from '../common/utils/user-prefs.util';
 import { findOpenPeriodForDate } from '../common/utils/budget-period.util';
 import { serializeTransaction } from '../common/utils/serializers.util';
+import { ActivityLogService } from '../activity/activity-log.service';
 
 @Injectable()
 export class TransactionsService {
   constructor(
     private prisma: PrismaService,
     private budgetAlerts: BudgetAlertsService,
+    @Optional() private activityLog?: ActivityLogService,
   ) {}
 
   async findAll(userId: string, query: QueryTransactionsDto, userPrefs?: Partial<UserPreferences>) {
@@ -183,6 +186,13 @@ export class TransactionsService {
       }
 
       return transaction;
+    });
+
+    void this.activityLog?.record({
+      userId,
+      category: 'feature',
+      action: 'transaction.created',
+      metadata: { type: dto.type },
     });
 
     return serializeTransaction(created, prefs.currency);

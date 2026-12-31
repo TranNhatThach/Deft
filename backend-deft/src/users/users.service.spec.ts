@@ -41,6 +41,7 @@ describe('UsersService', () => {
       passwordResetToken: { deleteMany: jest.fn() },
       notification: { deleteMany: jest.fn(), findMany: jest.fn().mockResolvedValue([]) },
       feedback: { deleteMany: jest.fn(), findMany: jest.fn().mockResolvedValue([]) },
+      activityLog: { deleteMany: jest.fn() },
       refreshToken: { deleteMany: jest.fn() },
     };
 
@@ -96,12 +97,14 @@ describe('UsersService', () => {
     prismaMock.savingsGoal.deleteMany.mockImplementation(async () => order.push('goal'));
     prismaMock.notification.deleteMany.mockImplementation(async () => order.push('notif'));
     prismaMock.feedback.deleteMany.mockImplementation(async () => order.push('feedback'));
+    prismaMock.activityLog.deleteMany.mockImplementation(async () => order.push('activityLog'));
     prismaMock.refreshToken.deleteMany.mockImplementation(async () => order.push('token'));
     prismaMock.user.delete.mockImplementation(async () => order.push('user'));
 
     await service.deleteMe('u-1');
     expect(order.indexOf('tx')).toBeLessThan(order.indexOf('category'));
     expect(order.indexOf('budget')).toBeLessThan(order.indexOf('category'));
+    expect(order.indexOf('activityLog')).toBeLessThan(order.indexOf('user'));
     expect(order[order.length - 1]).toBe('user');
   });
 

@@ -2,9 +2,9 @@ import { toNumber, formatCurrency, formatNumber, formatSignedCurrency } from './
 
 describe('currency.util', () => {
   it('formats VND and USD correctly (happy path)', () => {
-    expect(formatCurrency(15000000, 'VND')).toBe('15.000.000 ₫');
-    expect(formatSignedCurrency(250000, 'income', 'VND')).toBe('+250.000 ₫');
-    expect(formatSignedCurrency(250000, 'expense', 'VND')).toBe('-250.000 ₫');
+    expect(formatCurrency(15000000, 'VND')).toBe('15.000.000 đ');
+    expect(formatSignedCurrency(250000, 'income', 'VND')).toBe('+250.000 đ');
+    expect(formatSignedCurrency(250000, 'expense', 'VND')).toBe('-250.000 đ');
     expect(formatCurrency(100, 'USD')).toContain('100');
   });
 
@@ -21,7 +21,7 @@ describe('currency.util', () => {
   });
 
   it('always uses absolute magnitude for signed currency', () => {
-    expect(formatSignedCurrency(-50000, 'expense', 'VND')).toBe('-50.000 ₫');
-    expect(formatSignedCurrency(-50000, 'income', 'VND')).toBe('+50.000 ₫');
+    expect(formatSignedCurrency(-50000, 'expense', 'VND')).toBe('-50.000 đ');
+    expect(formatSignedCurrency(-50000, 'income', 'VND')).toBe('+50.000 đ');
   });
 });

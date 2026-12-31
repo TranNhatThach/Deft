@@ -181,45 +181,36 @@ export const NotificationsPage: React.FC = () => {
               <article
                 key={notif.id}
                 data-tier={tier.level}
-                className={`card-elevated rounded-2xl border border-hairline border-l-[3px] ${tier.borderClass} p-4 transition-colors sm:p-5 ${
+                className={`card-elevated rounded-2xl border border-hairline border-l-[3px] ${tier.borderClass} p-3.5 transition-colors sm:p-5 ${
                   notif.is_read ? 'bg-surface opacity-90' : 'bg-brand-soft/30'
                 }`}
               >
-                <div className="flex flex-wrap items-start justify-between gap-2.5">
-                  <div className="flex min-w-0 flex-1 items-start gap-3">
+                {/* Top Meta Row — Full-width breathing room on mobile */}
+                <div className="flex items-center justify-between gap-2">
+                  <div className="flex min-w-0 items-center gap-2">
                     <span
-                      className="mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-xl"
+                      className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl"
                       style={{
                         backgroundColor: `${tier.accentHex}1A`,
                         color: tier.accentHex,
                       }}
                     >
-                      <Icon name={iconName} size={16} />
+                      <Icon name={iconName} size={15} />
                     </span>
-                    <div className="min-w-0 flex-1">
-                      <div className="flex flex-wrap items-center gap-2">
-                        {!notif.is_read && (
-                          <span
-                            className="h-2 w-2 shrink-0 rounded-full bg-brand"
-                            aria-label="Chưa đọc"
-                          />
-                        )}
-                        <h3 className={`text-sm ${notif.is_read ? 'font-medium text-ink' : 'font-semibold text-ink'}`}>
-                          {notif.title}
-                        </h3>
-                        <span
-                          className={`rounded-lg px-2 py-0.5 text-[11px] font-semibold tabular-nums ${tier.pillClass}`}
-                        >
-                          {tier.badgeText}
-                        </span>
-                      </div>
-                      <p className="mt-1 text-xs leading-relaxed text-ink-secondary">
-                        {notif.message}
-                      </p>
-                    </div>
+                    {!notif.is_read && (
+                      <span
+                        className="h-2 w-2 shrink-0 rounded-full bg-brand"
+                        aria-label="Chưa đọc"
+                      />
+                    )}
+                    <span
+                      className={`shrink-0 rounded-lg px-2 py-0.5 text-[10px] font-semibold tabular-nums sm:text-[11px] ${tier.pillClass}`}
+                    >
+                      {tier.badgeText}
+                    </span>
                   </div>
 
-                  <div className="flex shrink-0 items-center gap-2">
+                  <div className="flex shrink-0 items-center gap-1.5 sm:gap-2">
                     <span className="text-[11px] text-ink-muted tabular-nums">
                       {formatDate(notif.created_at)}
                     </span>
@@ -227,21 +218,35 @@ export const NotificationsPage: React.FC = () => {
                       <button
                         type="button"
                         onClick={() => void handleMarkRead(notif)}
-                        className="inline-flex h-8 items-center gap-1 rounded-xl border border-hairline bg-surface px-2.5 text-xs font-medium text-ink-secondary transition-colors hover:border-brand-border hover:text-brand-text"
+                        className="inline-flex h-7 items-center gap-1 rounded-lg border border-hairline bg-surface px-2 text-[11px] font-medium text-ink-secondary transition-colors hover:border-brand-border hover:text-brand-text sm:h-8 sm:rounded-xl sm:px-2.5 sm:text-xs"
                       >
-                        <Icon name="check" size={13} />
+                        <Icon name="check" size={12} />
                         Đã đọc
                       </button>
                     )}
                   </div>
                 </div>
 
+                {/* Full-Width Content Block */}
+                <div className="mt-2 sm:pl-10">
+                  <h3
+                    className={`text-sm leading-snug ${
+                      notif.is_read ? 'font-medium text-ink' : 'font-semibold text-ink'
+                    }`}
+                  >
+                    {notif.title}
+                  </h3>
+                  <p className="mt-1 text-xs leading-relaxed text-ink-secondary">
+                    {notif.message}
+                  </p>
+                </div>
+
                 {/* Forecast Tiles */}
                 {(remaining !== undefined || daysLeft !== undefined) && (
-                  <div className="mt-3.5 grid max-w-md grid-cols-2 gap-2.5 sm:pl-12">
+                  <div className="mt-3 grid max-w-md grid-cols-2 gap-2 sm:pl-10">
                     {remaining !== undefined && (
-                      <div className="rounded-xl border border-hairline bg-surface/85 px-3.5 py-2.5">
-                        <p className="flex items-center gap-1 text-[11px] font-medium text-ink-muted">
+                      <div className="rounded-xl border border-hairline bg-surface/85 px-3 py-2">
+                        <p className="flex items-center gap-1 text-[10px] font-medium text-ink-muted sm:text-[11px]">
                           <Icon name="wallet" size={12} />
                           <span>{remaining >= 0 ? 'Còn lại' : 'Vượt hạn mức'}</span>
                         </p>
@@ -255,8 +260,8 @@ export const NotificationsPage: React.FC = () => {
                       </div>
                     )}
                     {daysLeft !== undefined && (
-                      <div className="rounded-xl border border-hairline bg-surface/85 px-3.5 py-2.5">
-                        <p className="flex items-center gap-1 text-[11px] font-medium text-ink-muted">
+                      <div className="rounded-xl border border-hairline bg-surface/85 px-3 py-2">
+                        <p className="flex items-center gap-1 text-[10px] font-medium text-ink-muted sm:text-[11px]">
                           <Icon name="clock" size={12} />
                           <span>Dự kiến hết sau</span>
                         </p>
@@ -269,11 +274,12 @@ export const NotificationsPage: React.FC = () => {
                 )}
 
                 {/* Contextual Action CTAs */}
-                <div className="mt-3.5 flex flex-wrap items-center gap-2 border-t border-hairline/80 pt-3 sm:pl-12">
+                <div className="mt-3 flex flex-wrap items-center gap-1.5 border-t border-hairline/80 pt-2.5 sm:gap-2 sm:pl-10">
                   <Button
                     variant="secondary"
                     size="sm"
                     leftIcon="arrow-right-left"
+                    className="h-8 px-2.5 text-[11px] sm:text-xs"
                     onClick={() =>
                       navigate(
                         categoryId
@@ -288,6 +294,7 @@ export const NotificationsPage: React.FC = () => {
                     variant="secondary"
                     size="sm"
                     leftIcon="layout-dashboard"
+                    className="h-8 px-2.5 text-[11px] sm:text-xs"
                     onClick={() => navigate('/')}
                   >
                     Xem ngân sách
@@ -296,6 +303,7 @@ export const NotificationsPage: React.FC = () => {
                     variant="soft"
                     size="sm"
                     leftIcon="sliders-horizontal"
+                    className="h-8 px-2.5 text-[11px] sm:text-xs"
                     onClick={() => navigate('/budgets')}
                   >
                     Điều chỉnh hạn mức

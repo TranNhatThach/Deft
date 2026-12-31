@@ -209,7 +209,7 @@ describe('OverviewPage and GoalsPage states', () => {
       .mockResolvedValueOnce([DUE_RECURRING_ITEM])
       .mockResolvedValueOnce([{ ...DUE_RECURRING_ITEM, next_due_date: '2099-01-01' }]);
     mockRecurringApply.mockResolvedValueOnce({
-      transaction: { id: 'tx-1', formatted_amount: '1.500.000 ₫' },
+      transaction: { id: 'tx-1', formatted_amount: '1.500.000 đ' },
       recurring: { ...DUE_RECURRING_ITEM, next_due_date: '2099-01-01' },
     });
 

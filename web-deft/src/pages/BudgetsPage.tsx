@@ -23,7 +23,7 @@ import { CreatePeriodModal } from '@/components/modals/CreatePeriodModal';
 import { RecurringBillsPanel } from '@/components/RecurringBillsPanel';
 import { TableSkeleton } from '@/components/Skeleton';
 import { EmptyState, ErrorBanner } from '@/components/StateViews';
-import { Badge, BudgetProgressBar, Button, Card, Input, Select } from '@/components/ui';
+import { Badge, BudgetProgressBar, Button, Card, Input, MoneyAmount, Select } from '@/components/ui';
 
 export type BudgetsTab = 'budgets' | 'categories' | 'recurring';
 
@@ -261,39 +261,55 @@ export const BudgetsPage: React.FC = () => {
   return (
     <div className="space-y-4">
       {/* Header & Tabs */}
-      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-        <div>
-          <h2 className="text-lg font-bold tracking-tight text-ink">Ngân sách &amp; Danh mục</h2>
-          <p className="mt-0.5 text-xs text-ink-muted">
-            Quản lý kỳ ngân sách, phân bổ hạn mức danh mục và bộ danh mục thu/chi.
-          </p>
+      <div className="flex flex-col gap-2.5 sm:flex-row sm:items-center sm:justify-between">
+        <div className="flex items-center justify-between gap-2">
+          <div className="min-w-0">
+            <h2 className="truncate text-base font-bold tracking-tight text-ink sm:text-lg">
+              Ngân sách &amp; Danh mục
+            </h2>
+            <p className="mt-0.5 hidden text-xs text-ink-muted sm:block">
+              Quản lý kỳ ngân sách, phân bổ hạn mức danh mục và bộ danh mục thu/chi.
+            </p>
+          </div>
+          <div className="shrink-0 sm:hidden">
+            <Button
+              variant="primary"
+              size="sm"
+              leftIcon="plus"
+              className="whitespace-nowrap"
+              onClick={() => setCreatePeriodOpen(true)}
+            >
+              Kỳ mới
+            </Button>
+          </div>
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
           <div
             role="tablist"
             aria-label="Chế độ xem ngân sách"
-            className="grid flex-1 grid-cols-3 gap-1 rounded-xl border border-hairline bg-subtle p-1 sm:inline-flex sm:flex-none"
+            className="grid w-full grid-cols-3 gap-1 rounded-xl border border-hairline bg-subtle p-1 sm:inline-flex sm:w-auto sm:flex-none"
           >
             <button
               type="button"
               role="tab"
               aria-selected={activeTab === 'budgets'}
               onClick={() => setActiveTab('budgets')}
-              className={`h-8 rounded-lg px-3 text-xs font-medium transition-colors ${
+              className={`h-9 whitespace-nowrap rounded-lg px-2 text-[11px] font-medium transition-colors sm:h-8 sm:px-3 sm:text-xs ${
                 activeTab === 'budgets'
                   ? 'bg-surface font-semibold text-brand-text shadow-xs'
                   : 'text-ink-secondary hover:text-ink'
               }`}
             >
-              Hạn mức kỳ
+              <span className="sm:hidden">Hạn mức</span>
+              <span className="hidden sm:inline">Hạn mức kỳ</span>
             </button>
             <button
               type="button"
               role="tab"
               aria-selected={activeTab === 'recurring'}
               onClick={() => setActiveTab('recurring')}
-              className={`h-8 rounded-lg px-3 text-xs font-medium transition-colors ${
+              className={`h-9 whitespace-nowrap rounded-lg px-2 text-[11px] font-medium transition-colors sm:h-8 sm:px-3 sm:text-xs ${
                 activeTab === 'recurring'
                   ? 'bg-surface font-semibold text-brand-text shadow-xs'
                   : 'text-ink-secondary hover:text-ink'
@@ -306,7 +322,7 @@ export const BudgetsPage: React.FC = () => {
               role="tab"
               aria-selected={activeTab === 'categories'}
               onClick={() => setActiveTab('categories')}
-              className={`h-8 rounded-lg px-3 text-xs font-medium transition-colors ${
+              className={`h-9 whitespace-nowrap rounded-lg px-2 text-[11px] font-medium transition-colors sm:h-8 sm:px-3 sm:text-xs ${
                 activeTab === 'categories'
                   ? 'bg-surface font-semibold text-brand-text shadow-xs'
                   : 'text-ink-secondary hover:text-ink'
@@ -316,14 +332,17 @@ export const BudgetsPage: React.FC = () => {
             </button>
           </div>
 
-          <Button
-            variant="primary"
-            size="sm"
-            leftIcon="plus"
-            onClick={() => setCreatePeriodOpen(true)}
-          >
-            Tạo kỳ mới
-          </Button>
+          <div className="hidden shrink-0 sm:block">
+            <Button
+              variant="primary"
+              size="sm"
+              leftIcon="plus"
+              className="whitespace-nowrap"
+              onClick={() => setCreatePeriodOpen(true)}
+            >
+              Tạo kỳ mới
+            </Button>
+          </div>
         </div>
       </div>
 
@@ -378,7 +397,7 @@ export const BudgetsPage: React.FC = () => {
                     </div>
 
                     {selectedPeriod.status === 'open' && (
-                      <div className="flex flex-wrap items-center gap-2">
+                      <div className="flex flex-wrap items-center gap-1.5 sm:gap-2">
                         {previousPeriod && (
                           <Button
                             variant="secondary"
@@ -387,7 +406,8 @@ export const BudgetsPage: React.FC = () => {
                             loading={copyingBudgets}
                             onClick={() => void handleCopyPreviousBudgets()}
                           >
-                            Sao chép kỳ trước
+                            <span className="sm:hidden">Chép kỳ trước</span>
+                            <span className="hidden sm:inline">Sao chép kỳ trước</span>
                           </Button>
                         )}
                         <Button
@@ -402,7 +422,8 @@ export const BudgetsPage: React.FC = () => {
                             })
                           }
                         >
-                          Thêm hạn mức
+                          <span className="sm:hidden">Hạn mức</span>
+                          <span className="hidden sm:inline">Thêm hạn mức</span>
                         </Button>
                         <Button
                           variant="secondary"
@@ -416,31 +437,40 @@ export const BudgetsPage: React.FC = () => {
                     )}
                   </div>
 
-                  {/* Allocation Metrics */}
-                  <div className="mt-4 grid grid-cols-1 gap-2.5 sm:grid-cols-3">
-                    <div className="rounded-xl border border-hairline bg-subtle/50 px-3.5 py-3">
-                      <p className="text-[11px] text-ink-muted">Tổng hạn mức kỳ</p>
-                      <p className="mt-1 text-sm font-bold text-ink tabular-nums">
-                        {formatCurrency(selectedPeriod.total_limit, currency)}
-                      </p>
+                  {/* Allocation Metrics (Compact 3-Col Strip on Mobile) */}
+                  <div className="mt-3.5 grid grid-cols-3 gap-2 sm:mt-4 sm:gap-2.5">
+                    <div className="min-w-0 rounded-xl border border-hairline bg-subtle/50 px-2.5 py-2 sm:px-3.5 sm:py-3">
+                      <p className="truncate text-[10px] text-ink-muted sm:text-[11px]">Tổng kỳ</p>
+                      <div className="mt-0.5 truncate">
+                        <MoneyAmount
+                          amount={selectedPeriod.total_limit}
+                          currency={currency}
+                          className="text-xs font-bold sm:text-sm"
+                        />
+                      </div>
                     </div>
-                    <div className="rounded-xl border border-hairline bg-subtle/50 px-3.5 py-3">
-                      <p className="text-[11px] text-ink-muted">Đã phân bổ</p>
-                      <p className="mt-1 text-sm font-bold text-brand-text tabular-nums">
-                        {formatCurrency(totalAllocated, currency)}
-                      </p>
+                    <div className="min-w-0 rounded-xl border border-hairline bg-subtle/50 px-2.5 py-2 sm:px-3.5 sm:py-3">
+                      <p className="truncate text-[10px] text-ink-muted sm:text-[11px]">Phân bổ</p>
+                      <div className="mt-0.5 truncate">
+                        <MoneyAmount
+                          amount={totalAllocated}
+                          currency={currency}
+                          className="text-xs font-bold text-brand-text sm:text-sm"
+                        />
+                      </div>
                     </div>
-                    <div className="rounded-xl border border-hairline bg-subtle/50 px-3.5 py-3">
-                      <p className="text-[11px] text-ink-muted">
-                        {unallocated >= 0 ? 'Chưa phân bổ' : 'Vượt tổng kỳ'}
+                    <div className="min-w-0 rounded-xl border border-hairline bg-subtle/50 px-2.5 py-2 sm:px-3.5 sm:py-3">
+                      <p className="truncate text-[10px] text-ink-muted sm:text-[11px]">
+                        {unallocated >= 0 ? 'Chưa phân bổ' : 'Vượt kỳ'}
                       </p>
-                      <p
-                        className={`mt-1 text-sm font-bold tabular-nums ${
-                          unallocated >= 0 ? 'text-ink' : 'text-exceeded'
-                        }`}
-                      >
-                        {formatCurrency(Math.abs(unallocated), currency)}
-                      </p>
+                      <div className="mt-0.5 truncate">
+                        <MoneyAmount
+                          amount={Math.abs(unallocated)}
+                          currency={currency}
+                          tone={unallocated >= 0 ? 'neutral' : 'danger'}
+                          className="text-xs font-bold sm:text-sm"
+                        />
+                      </div>
                     </div>
                   </div>
 
@@ -488,8 +518,8 @@ export const BudgetsPage: React.FC = () => {
                   />
                 ) : (
                   <>
-                    {/* Mobile-First Budget Cards (No horizontal scrolling on phones) */}
-                    <div className="space-y-3 md:hidden">
+                    {/* Unified Mobile Category Budgets List (Compact divided rows) */}
+                    <Card padding="none" className="divide-y divide-hairline overflow-hidden md:hidden">
                       {budgets.map((budget) => {
                         const cat =
                           budget.category ?? categories.find((c) => c.id === budget.category_id);
@@ -503,24 +533,28 @@ export const BudgetsPage: React.FC = () => {
                         const remaining = budget.limit_amount - budget.spent_amount;
 
                         return (
-                          <Card key={budget.id} padding="sm">
-                            <div className="flex items-start justify-between gap-2.5">
-                              <div className="flex min-w-0 items-center gap-3">
+                          <div key={budget.id} className="px-3.5 py-3">
+                            <div className="flex items-center justify-between gap-2">
+                              <div className="flex min-w-0 items-center gap-2.5">
                                 <span
-                                  className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl"
+                                  className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl"
                                   style={
                                     level === 'safe'
                                       ? { backgroundColor: 'var(--brand-soft)', color: 'var(--brand-text)' }
                                       : { backgroundColor: `${barColor}1A`, color: barColor }
                                   }
                                 >
-                                  <Icon name={cat?.icon ?? 'tag'} size={17} />
+                                  <Icon name={cat?.icon ?? 'tag'} size={16} />
                                 </span>
                                 <div className="min-w-0">
                                   <p className="truncate text-sm font-semibold text-ink">
                                     {cat?.name ?? 'Danh mục'}
                                   </p>
-                                  <p className="text-xs text-ink-muted tabular-nums">
+                                  <p
+                                    className={`text-[11px] tabular-nums ${
+                                      remaining >= 0 ? 'text-ink-muted' : 'font-medium text-exceeded'
+                                    }`}
+                                  >
                                     {remaining >= 0
                                       ? `Còn ${formatCurrency(remaining, currency)}`
                                       : `Vượt ${formatCurrency(Math.abs(remaining), currency)}`}
@@ -528,7 +562,7 @@ export const BudgetsPage: React.FC = () => {
                                 </div>
                               </div>
 
-                              <div className="flex shrink-0 items-center gap-1">
+                              <div className="flex shrink-0 items-center gap-0.5">
                                 <button
                                   type="button"
                                   disabled={selectedPeriod.status === 'closed'}
@@ -541,32 +575,31 @@ export const BudgetsPage: React.FC = () => {
                                       existingCategoryIds,
                                     })
                                   }
-                                  className="flex h-8 w-8 items-center justify-center rounded-xl text-ink-muted hover:bg-brand-soft hover:text-brand-text disabled:opacity-40"
+                                  className="flex h-7 w-7 items-center justify-center rounded-lg text-ink-muted hover:bg-brand-soft hover:text-brand-text disabled:opacity-40"
                                 >
-                                  <Icon name="pencil" size={14} />
+                                  <Icon name="pencil" size={13} />
                                 </button>
                                 <button
                                   type="button"
                                   disabled={selectedPeriod.status === 'closed'}
                                   aria-label={`Xóa hạn mức ${cat?.name ?? ''}`}
                                   onClick={() => setDeleteBudgetTarget(budget)}
-                                  className="flex h-8 w-8 items-center justify-center rounded-xl text-ink-muted hover:bg-exceeded/10 hover:text-exceeded disabled:opacity-40"
+                                  className="flex h-7 w-7 items-center justify-center rounded-lg text-ink-muted hover:bg-exceeded/10 hover:text-exceeded disabled:opacity-40"
                                 >
-                                  <Icon name="trash-2" size={14} />
+                                  <Icon name="trash-2" size={13} />
                                 </button>
                               </div>
                             </div>
 
-                            <BudgetProgressBar percent={pct} showBadge className="mt-3.5" />
+                            <BudgetProgressBar percent={pct} height="sm" showBadge className="mt-2.5" />
 
-                            <div className="mt-2 flex items-center justify-between text-xs text-ink-secondary tabular-nums">
-                              <span>Đã chi: <strong className="text-ink">{formatCurrency(budget.spent_amount, currency)}</strong></span>
-                              <span>Hạn mức: {formatCurrency(budget.limit_amount, currency)}</span>
-                            </div>
-                          </Card>
+                            <p className="mt-1.5 text-[11px] text-ink-muted tabular-nums">
+                              Đã chi <strong className="text-ink">{formatCurrency(budget.spent_amount, currency)}</strong> / {formatCurrency(budget.limit_amount, currency)}
+                            </p>
+                          </div>
                         );
                       })}
-                    </div>
+                    </Card>
 
                     {/* Desktop Aligned Table */}
                     <Card padding="none" className="hidden overflow-hidden md:block">

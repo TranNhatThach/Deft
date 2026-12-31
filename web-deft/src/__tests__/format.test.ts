@@ -12,8 +12,8 @@ import { computeSandboxForecast } from '@/utils/analytics';
 
 describe('format utilities', () => {
   it('formats VND and USD amounts cleanly', () => {
-    expect(formatCurrency(1500000, 'VND')).toContain('1.500.000');
-    expect(formatCurrency(1500000, 'VND')).toContain('₫');
+    expect(formatCurrency(1500000, 'VND')).toBe('1.500.000 đ');
+    expect(formatCurrency(1500000, 'VND')).not.toContain('₫');
     expect(formatCurrency(42.5, 'USD')).toBe('$42.50');
   });
 

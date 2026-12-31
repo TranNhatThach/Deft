@@ -34,6 +34,7 @@ const ROUTE_TITLES: Record<string, string> = {
   '/analytics': 'Phân tích',
   '/goals': 'Mục tiêu',
   '/notifications': 'Hộp thư',
+  '/themes': 'Cửa hàng Giao diện',
   '/settings': 'Hồ sơ & Cài đặt',
   '/admin': 'Quản trị',
 };
@@ -73,6 +74,7 @@ export const AppShell: React.FC<{ children: React.ReactNode }> = ({ children }) 
     { to: '/analytics', label: 'Phân tích', icon: 'navigation.analytics' },
     { to: '/goals', label: 'Mục tiêu', icon: 'navigation.goals' },
     { to: '/notifications', label: 'Hộp thư', icon: 'navigation.inbox', badge: unreadCount },
+    { to: '/themes', label: 'Giao diện', icon: 'navigation.themes' },
     { to: '/settings', label: 'Hồ sơ & Cài đặt', icon: 'navigation.settings' },
     ...(user?.is_admin ? [{ to: '/admin', label: 'Quản trị', icon: 'navigation.admin' }] : []),
   ];

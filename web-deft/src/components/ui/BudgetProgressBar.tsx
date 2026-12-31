@@ -11,6 +11,9 @@ interface BudgetProgressBarProps {
   height?: 'sm' | 'md';
   showBadge?: boolean;
   showMascotThumb?: boolean;
+  /** Optional 0..100 elapsed period marker rendered as a crisp vertical tick */
+  pacePercent?: number;
+  paceLabel?: string;
   label?: string;
   className?: string;
 }
@@ -21,6 +24,8 @@ export const BudgetProgressBar: React.FC<BudgetProgressBarProps> = ({
   height = 'md',
   showBadge = false,
   showMascotThumb = true,
+  pacePercent,
+  paceLabel = 'Nhịp ngày hiện tại',
   label = 'Tiến độ ngân sách',
   className = '',
 }) => {
@@ -33,6 +38,8 @@ export const BudgetProgressBar: React.FC<BudgetProgressBarProps> = ({
   const safePercent = Number.isFinite(percent) ? Math.max(0, percent) : 0;
   const clampedWidth = Math.min(100, safePercent);
   const clampedAriaNow = Math.min(100, Math.round(safePercent));
+  const hasPaceMarker = pacePercent !== undefined && Number.isFinite(pacePercent);
+  const clampedPace = hasPaceMarker ? Math.min(100, Math.max(0, pacePercent)) : 0;
   const level = getThresholdLevel(safePercent);
   const thresholdColor = BUDGET_COLORS[level].hex;
 
@@ -64,6 +71,15 @@ export const BudgetProgressBar: React.FC<BudgetProgressBarProps> = ({
             style={fillStyle}
           />
         </div>
+        {hasPaceMarker && (
+          <span
+            data-testid="budget-pace-marker"
+            title={`${paceLabel}: ${Math.round(clampedPace)}%`}
+            aria-hidden="true"
+            style={{ left: `${clampedPace}%` }}
+            className="pointer-events-none absolute -top-0.5 -bottom-0.5 w-0.5 -translate-x-1/2 rounded-full bg-ink/75 ring-1 ring-surface dark:bg-white/85"
+          />
+        )}
         {thumbType !== 'none' && height === 'md' && (
           <ProgressMascotThumb type={thumbType} leftPercent={clampedWidth} />
         )}

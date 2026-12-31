@@ -19,7 +19,7 @@ interface LegalModalProps {
 const PRIVACY_SECTIONS = [
   {
     title: '1. Dữ liệu chúng tôi thu thập',
-    body: 'Deft Finance chỉ thu thập các thông tin tối thiểu để cung cấp dịch vụ theo dõi ngân sách cá nhân: email, tên hiển thị, đơn vị tiền tệ, danh mục, kỳ ngân sách, giao dịch (và ảnh hóa đơn đính kèm nếu có), mục tiêu tiết kiệm, thông báo ngưỡng và nội dung góp ý bạn chủ động gửi. Ứng dụng không thu thập danh bạ, vị trí hay mật khẩu tài khoản ngân hàng.',
+    body: 'Deft Finance chỉ thu thập các thông tin tối thiểu để cung cấp dịch vụ theo dõi ngân sách cá nhân: email, tên hiển thị, đơn vị tiền tệ, danh mục, kỳ ngân sách, giao dịch (và ảnh hóa đơn đính kèm nếu có), mục tiêu tiết kiệm, thông báo ngưỡng, nội dung góp ý bạn chủ động gửi và nhật ký sự kiện bảo mật/tính năng tối giản (không lưu số tiền, ghi chú hay ảnh hóa đơn, tối đa 90 ngày). Ứng dụng không thu thập danh bạ, vị trí hay mật khẩu tài khoản ngân hàng.',
   },
   {
     title: '2. Mục đích xử lý dữ liệu & AI (DEFT Wrapped)',
@@ -27,7 +27,7 @@ const PRIVACY_SECTIONS = [
   },
   {
     title: '3. Bên thứ ba xử lý dữ liệu (Sub-processors)',
-    body: 'Để vận hành kỹ thuật, dữ liệu cần thiết đi qua: Railway & PostgreSQL (máy chủ & CSDL, khu vực ams), Cloudflare (CDN/bảo vệ bot tùy chọn), Resend (email đặt lại mật khẩu & cảnh báo góp ý), và Google Gemini API (tùy chọn, ẩn danh). Chúng tôi không bán dữ liệu cá nhân và không nhúng SDK quảng cáo/tracking.',
+    body: 'Để vận hành kỹ thuật, dữ liệu cần thiết đi qua: Google Cloud Run & PostgreSQL (máy chủ API & CSDL), Cloudflare (CDN/bảo vệ bot tùy chọn), Resend (email đặt lại mật khẩu & cảnh báo góp ý), và Google Gemini API (tùy chọn, ẩn danh). Chúng tôi không bán dữ liệu cá nhân và không nhúng SDK quảng cáo/tracking.',
   },
   {
     title: '4. Bảo vệ dữ liệu & bộ nhớ thiết bị',

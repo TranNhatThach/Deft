@@ -1,7 +1,8 @@
 import React from 'react';
 import type { Category, Transaction } from '@shared/types';
-import { formatCurrency, formatDate } from '@/utils/format';
+import { formatDate } from '@/utils/format';
 import { Icon } from '@/components/Icon';
+import { MoneyAmount } from './MoneyAmount';
 
 interface TransactionItemProps {
   transaction: Transaction;
@@ -90,14 +91,13 @@ export const TransactionItem: React.FC<TransactionItemProps> = ({
       </button>
 
       <div className="flex shrink-0 items-center gap-1.5 sm:gap-2.5">
-        <span
-          className={`text-right text-sm font-semibold tabular-nums ${
-            isExpense ? 'text-exceeded' : 'text-safe'
-          }`}
-        >
-          {isExpense ? '-' : '+'}
-          {formatCurrency(transaction.amount, currency)}
-        </span>
+        <MoneyAmount
+          amount={transaction.amount}
+          currency={currency}
+          sign={isExpense ? '-' : '+'}
+          tone={isExpense ? 'expense' : 'income'}
+          className="text-right text-sm font-semibold"
+        />
 
         {(onEdit || onDelete) && (
           <div className="flex items-center gap-0.5">

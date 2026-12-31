@@ -1,4 +1,4 @@
-import { BadRequestException, Injectable, Logger, NotFoundException } from '@nestjs/common';
+import { BadRequestException, Injectable, Logger, NotFoundException, Optional } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
 import {
@@ -8,6 +8,7 @@ import {
 } from './dto/published-theme.dto';
 import { TtlCache } from '../common/utils/ttl-cache';
 import { logAuditEvent } from '../common/utils/audit-logger.util';
+import { ActivityLogService } from '../activity/activity-log.service';
 
 const MAX_MANIFEST_BYTES = 32 * 1024;
 const PUBLIC_THEMES_CACHE_TTL_MS = 60_000;
@@ -53,7 +54,10 @@ export class ThemesService {
     { data: ReturnType<ThemesService['serialize']>[] }
   >({ ttlMs: PUBLIC_THEMES_CACHE_TTL_MS, maxEntries: 1 });
 
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    @Optional() private readonly activityLog?: ActivityLogService,
+  ) {}
 
   invalidatePublicCache(): void {
     this.publicCache.invalidate('public');
@@ -140,6 +144,12 @@ export class ThemesService {
 
     this.invalidatePublicCache();
     this.logAudit('theme.upsert', actorId, { target_id: dto.id, status });
+    void this.activityLog?.record({
+      userId: actorId,
+      category: 'admin',
+      action: 'admin.theme_upserted',
+      metadata: { target_id: dto.id, status },
+    });
     return this.serialize(row);
   }
 
@@ -166,6 +176,16 @@ export class ThemesService {
       from_status: existing.status,
       to_status: dto.status,
     });
+    void this.activityLog?.record({
+      userId: actorId,
+      category: 'admin',
+      action: 'admin.theme_status_updated',
+      metadata: {
+        target_id: id,
+        from_status: existing.status,
+        to_status: dto.status,
+      },
+    });
     return this.serialize(updated);
   }
 
@@ -181,6 +201,12 @@ export class ThemesService {
     await this.prisma.publishedTheme.delete({ where: { id } });
     this.invalidatePublicCache();
     this.logAudit('theme.delete', actorId, { target_id: id });
+    void this.activityLog?.record({
+      userId: actorId,
+      category: 'admin',
+      action: 'admin.theme_deleted',
+      metadata: { target_id: id },
+    });
     return { deleted: true, id };
   }
 }

@@ -98,7 +98,7 @@ describe('TransactionsService & IncomesController', () => {
         transaction_date: '2026-07-10T18:30:00.000Z',
       });
 
-      expect(res.formatted_amount).toBe('-7.000.000 ₫');
+      expect(res.formatted_amount).toBe('-7.000.000 đ');
       expect(prismaMock.alertLog.findMany).toHaveBeenCalledTimes(1);
       const seventyCall = prismaMock.notification.create.mock.calls.find(
         (call: any) => call[0].data.metadata?.threshold === 70,

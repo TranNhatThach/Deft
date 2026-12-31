@@ -56,6 +56,12 @@ describe('Admin module (RBAC, audit log, data minimization, operations)', () => 
         update: jest.fn(),
         updateMany: jest.fn(),
       },
+      activityLog: {
+        findMany: jest.fn().mockResolvedValue([]),
+        count: jest.fn().mockResolvedValue(0),
+        deleteMany: jest.fn().mockResolvedValue({ count: 3 }),
+        groupBy: jest.fn().mockResolvedValue([]),
+      },
     };
 
     const configMock = {
@@ -384,6 +390,63 @@ describe('Admin module (RBAC, audit log, data minimization, operations)', () => 
       expect((await validate(badBroadcast)).map((e) => e.property)).toEqual(
         expect.arrayContaining(['title', 'message', 'audience']),
       );
+    });
+
+    it('lists privacy-minimized activity logs with masked email and anonymized actor', async () => {
+      prismaMock.activityLog.findMany.mockResolvedValue([
+        {
+          id: 'act-1',
+          user_id: 'u-1',
+          category: 'auth',
+          action: 'auth.login',
+          platform: 'web',
+          metadata: null,
+          created_at: new Date('2026-12-30T10:00:00.000Z'),
+          user: { display_name: 'Minh Anh', email: 'minhanh@deft.vn' },
+        },
+        {
+          id: 'act-2',
+          user_id: null,
+          category: 'auth',
+          action: 'user.account_deleted',
+          platform: null,
+          metadata: null,
+          created_at: new Date('2026-12-30T09:00:00.000Z'),
+          user: null,
+        },
+      ]);
+      prismaMock.activityLog.count.mockResolvedValue(2);
+
+      const res = await service.listActivityLogs({
+        category: 'auth',
+        days: 30,
+        search: 'Minh',
+        page: 1,
+        limit: 20,
+      });
+
+      expect(res.total).toBe(2);
+      expect(res.data[0].actor).toEqual({
+        display_name: 'Minh Anh',
+        masked_email: 'mi***@deft.vn',
+      });
+      expect(res.data[1].actor).toBeNull();
+      expect(prismaMock.activityLog.findMany).toHaveBeenCalledWith(
+        expect.objectContaining({
+          where: expect.objectContaining({ category: 'auth' }),
+        }),
+      );
+    });
+
+    it('prunes old activity logs and records audit log', async () => {
+      const logSpy = jest.spyOn(Logger.prototype, 'log').mockImplementation();
+      prismaMock.activityLog.deleteMany.mockResolvedValue({ count: 15 });
+
+      const res = await service.pruneActivityLogs('u-admin', 90);
+      expect(res.deleted_count).toBe(15);
+      expect(res.retention_days).toBe(90);
+      expect(logSpy).toHaveBeenCalledWith(expect.stringContaining('"action":"activity.prune"'));
+      logSpy.mockRestore();
     });
   });
 });

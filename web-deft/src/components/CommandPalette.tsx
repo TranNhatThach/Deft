@@ -141,6 +141,7 @@ export const CommandPalette: React.FC = () => {
       { id: 'nav-analytics', group: 'Điều hướng', label: 'Phân tích chi tiêu', icon: 'bar-chart-3', onSelect: () => { navigate('/analytics'); close(); } },
       { id: 'nav-goals', group: 'Điều hướng', label: 'Mục tiêu tiết kiệm', icon: 'target', onSelect: () => { navigate('/goals'); close(); } },
       { id: 'nav-notifs', group: 'Điều hướng', label: 'Hộp thư cảnh báo', icon: 'inbox', onSelect: () => { navigate('/notifications'); close(); } },
+      { id: 'nav-themes', group: 'Điều hướng', label: 'Cửa hàng Giao diện', icon: 'palette', onSelect: () => { navigate('/themes'); close(); } },
       { id: 'nav-settings', group: 'Điều hướng', label: 'Hồ sơ & Cài đặt', icon: 'settings', onSelect: () => { navigate('/settings'); close(); } },
     ].filter((item) => match(item.label));
 

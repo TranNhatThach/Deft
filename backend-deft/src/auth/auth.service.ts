@@ -3,6 +3,7 @@ import {
   ConflictException,
   UnauthorizedException,
   BadRequestException,
+  Optional,
 } from '@nestjs/common';
 import { JwtService } from '@nestjs/jwt';
 import { ConfigService } from '@nestjs/config';
@@ -21,6 +22,7 @@ import { ResetPasswordDto } from './dto/reset-password.dto';
 import { getJwtSecret, parseDurationToMs } from '../config/env.validation';
 import { PRIVACY_POLICY_VERSION } from '../common/constants';
 import { serializeUser } from '../common/utils/serializers.util';
+import { ActivityLogService } from '../activity/activity-log.service';
 
 const DEFAULT_REFRESH_MS = 7 * 24 * 60 * 60 * 1000;
 const PASSWORD_RESET_TTL_MS = 30 * 60 * 1000; // 30 minutes
@@ -45,6 +47,7 @@ export class AuthService {
     private configService: ConfigService,
     private turnstileService: TurnstileService,
     private mailService: MailService,
+    @Optional() private activityLog?: ActivityLogService,
   ) {}
 
   private hashToken(token: string): string {
@@ -136,6 +139,12 @@ export class AuthService {
       return { user: createdUser, tokens: issued };
     });
 
+    void this.activityLog?.record({
+      userId: user.id,
+      category: 'auth',
+      action: 'auth.register',
+    });
+
     return { ...tokens, user: serializeUser(user, this.configService) };
   }
 
@@ -157,6 +166,11 @@ export class AuthService {
     }
 
     const tokens = await this.issueTokenPair(this.prisma, user.id, user.email);
+    void this.activityLog?.record({
+      userId: user.id,
+      category: 'auth',
+      action: 'auth.login',
+    });
     return { ...tokens, user: serializeUser(user, this.configService) };
   }
 
@@ -246,6 +260,12 @@ export class AuthService {
         where: { user_id: userId, revoked_at: null },
         data: { revoked_at: now },
       });
+    });
+
+    void this.activityLog?.record({
+      userId,
+      category: 'auth',
+      action: 'auth.password_changed',
     });
   }
 
@@ -343,6 +363,12 @@ export class AuthService {
         where: { user_id: record.user_id, revoked_at: null },
         data: { revoked_at: now },
       });
+    });
+
+    void this.activityLog?.record({
+      userId: record.user_id,
+      category: 'auth',
+      action: 'auth.password_reset',
     });
   }
 }

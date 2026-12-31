@@ -38,10 +38,51 @@ import { SmartQuickAddBar } from '@/components/SmartQuickAddBar';
 import { StudentOnboardingWizard } from '@/components/StudentOnboardingWizard';
 import { FrameDecorationOverlay } from '@/components/theme/ThemeDecorations';
 import { MascotIllustration } from '@/components/theme/ThemeMascots';
-import { Badge, BudgetProgressBar, Button, Card, TransactionItem } from '@/components/ui';
+import { ThemeStorySpotlight } from '@/components/theme/ThemeStorySpotlight';
+import { Badge, BudgetProgressBar, Button, Card, MoneyAmount, TransactionItem } from '@/components/ui';
 
 const WeeklyStackedChart = lazy(() => import('@/components/WeeklyStackedChart'));
 const CategoryDonutChart = lazy(() => import('@/components/CategoryDonutChart'));
+
+const MiniExpenseSparkline: React.FC<{ values: number[]; color: string }> = ({ values, color }) => {
+  if (values.length < 2 || !values.some((v) => v > 0)) return null;
+  const max = Math.max(...values, 1);
+  const w = 104;
+  const h = 30;
+  const padX = 4;
+  const padY = 4;
+  const innerW = w - padX * 2;
+  const innerH = h - padY * 2;
+  const points = values.map((v, idx) => {
+    const x = padX + (idx / Math.max(1, values.length - 1)) * innerW;
+    const y = padY + innerH - (v / max) * innerH;
+    return { x, y };
+  });
+  const polyline = points.map((p) => `${p.x.toFixed(1)},${p.y.toFixed(1)}`).join(' ');
+  const area = `${points[0].x.toFixed(1)},${h - padY} ${polyline} ${points[points.length - 1].x.toFixed(1)},${h - padY}`;
+  const last = points[points.length - 1];
+
+  return (
+    <svg
+      width={w}
+      height={h}
+      viewBox={`0 0 ${w} ${h}`}
+      fill="none"
+      aria-hidden="true"
+      className="shrink-0 overflow-visible"
+    >
+      <polygon points={area} fill={color} opacity="0.14" />
+      <polyline
+        points={polyline}
+        stroke={color}
+        strokeWidth="2"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+      <circle cx={last.x} cy={last.y} r="3" fill={color} />
+    </svg>
+  );
+};
 
 export const OverviewPage: React.FC = () => {
   const { user } = useAuth();
@@ -245,6 +286,20 @@ export const OverviewPage: React.FC = () => {
       (summary.total_income ?? 0) - summary.total_spent
     : 0;
   const overallLevel = summary ? getThresholdLevel(summary.percent_used) : 'safe';
+  const weeklyExpenseValues = weekly?.weeks?.map((w) => w.total_expense) ?? [];
+  const paceDeltaRounded = Math.round(pacingDiff);
+  const paceBadgeTone: 'exceeded' | 'caution' | 'safe' = isPacingHigh
+    ? 'exceeded'
+    : isPacingFast
+      ? 'caution'
+      : 'safe';
+  const paceBadgeText = isPacingHigh
+    ? `Nhanh hơn nhịp +${Math.max(1, paceDeltaRounded)}%`
+    : isPacingFast
+      ? `Hơi nhanh +${Math.max(1, paceDeltaRounded)}%`
+      : paceDeltaRounded < -2
+        ? `Tiết kiệm ${paceDeltaRounded}%`
+        : 'Đúng nhịp';
 
   return (
     <div className="space-y-5">
@@ -316,10 +371,10 @@ export const OverviewPage: React.FC = () => {
         </div>
       ) : summary ? (
         <>
-          {/* Clean Modern Student Fintech Balance Hero + KPI Cards */}
+          {/* Smart Bento Hero + Financial Cards + Theme Story Spotlight */}
           <div className="grid gap-4 lg:grid-cols-12">
-            {/* Primary Remaining Budget Card with Theme Frame Decoration & Mascot Slot */}
-            <Card padding="none" className="relative overflow-visible lg:col-span-5">
+            {/* Primary Safe-to-Spend Bento Hero Card */}
+            <Card padding="none" className="relative flex flex-col overflow-visible lg:col-span-6">
               <FrameDecorationOverlay />
               <div
                 className="overflow-hidden border-b border-brand-border/60 bg-brand-soft/75 px-5 py-3.5"
@@ -333,37 +388,41 @@ export const OverviewPage: React.FC = () => {
                     <Icon name="wallet" size={15} />
                     {summary.remaining >= 0 ? 'Ngân sách còn lại' : 'Đã vượt hạn mức kỳ'}
                   </span>
-                  <Badge tone="brand">
-                    Ngày {daysInfo.daysPassed}/{daysInfo.totalDays}
-                  </Badge>
+                  <div className="flex items-center gap-1.5">
+                    <Badge tone={paceBadgeTone}>{paceBadgeText}</Badge>
+                    <Badge tone="brand">
+                      Ngày {daysInfo.daysPassed}/{daysInfo.totalDays}
+                    </Badge>
+                  </div>
                 </div>
               </div>
 
-              <div className="p-5">
+              <div className="flex flex-1 flex-col justify-between p-5">
                 <div className="flex items-center justify-between gap-3">
                   <div className="min-w-0 flex-1">
-                    <p
-                      className={`text-3xl font-bold tracking-tight tabular-nums ${
-                        summary.remaining < 0 ? 'text-exceeded' : 'text-ink'
-                      }`}
-                    >
-                      {summary.remaining < 0 ? '-' : ''}
-                      {formatCurrency(Math.abs(summary.remaining), currency)}
-                    </p>
+                    <MoneyAmount
+                      amount={summary.remaining}
+                      currency={currency}
+                      sign={summary.remaining < 0 ? '-' : 'none'}
+                      tone={summary.remaining < 0 ? 'danger' : 'neutral'}
+                      className="text-3xl font-bold"
+                    />
                     <p className="mt-1 text-xs text-ink-muted tabular-nums">
                       Hạn mức: {formatCurrency(summary.total_limit, currency)} · Còn {daysInfo.daysLeft} ngày
                     </p>
                     {summary.remaining > 0 && (
-                      <p className="mt-1.5 inline-flex items-center gap-1 rounded-lg bg-safe/10 px-2 py-0.5 text-[11px] font-semibold text-safe tabular-nums">
-                        <Icon name="shield-check" size={12} forceLucide />
-                        Được tiêu ~
-                        {formatCurrency(
-                          summary.safe_to_spend_per_day ??
-                            Math.max(0, summary.remaining / Math.max(1, daysInfo.daysLeft)),
-                          currency,
-                        )}
-                        /ngày
-                      </p>
+                      <div className="mt-2 inline-flex items-center gap-1.5 rounded-xl border border-safe/20 bg-safe/10 px-2.5 py-1 text-[11px] font-semibold text-safe tabular-nums">
+                        <Icon name="shield-check" size={13} forceLucide />
+                        <span>
+                          Hôm nay được tiêu ~
+                          {formatCurrency(
+                            summary.safe_to_spend_per_day ??
+                              Math.max(0, summary.remaining / Math.max(1, daysInfo.daysLeft)),
+                            currency,
+                          )}
+                          /ngày
+                        </span>
+                      </div>
                     )}
                   </div>
                   {heroMascot !== 'none' && (
@@ -373,8 +432,16 @@ export const OverviewPage: React.FC = () => {
                   )}
                 </div>
 
-                <div className="mt-4">
-                  <BudgetProgressBar percent={summary.percent_used} showBadge />
+                <div className="mt-4 space-y-1.5">
+                  <BudgetProgressBar
+                    percent={summary.percent_used}
+                    pacePercent={elapsedPercent}
+                    paceLabel="Nhịp ngày hôm nay"
+                    showBadge
+                  />
+                  <p className="text-[11px] text-ink-muted tabular-nums">
+                    Đã chi {formatPercent(summary.percent_used, 0)} · Nhịp kỳ {formatPercent(elapsedPercent, 0)} (vạch dọc = hôm nay)
+                  </p>
                 </div>
 
                 {/* Fast Transaction Entry Shortcuts */}
@@ -401,73 +468,80 @@ export const OverviewPage: React.FC = () => {
               </div>
             </Card>
 
-            {/* 3 Clean Financial Metric Cards */}
-            <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-3 lg:col-span-7">
+            {/* Right Bento Stack: Spend Sparkline + Income/Net Cash + Theme Story Spotlight */}
+            <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2 lg:col-span-6">
               <Card padding="md" className="flex flex-col justify-between">
                 <div className="flex items-start justify-between gap-2">
                   <p className="text-xs font-medium text-ink-muted">Đã chi tiêu</p>
                   <span
-                    className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl"
+                    className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl"
                     style={{
                       backgroundColor: `${BUDGET_COLORS[overallLevel].hex}16`,
                       color: BUDGET_COLORS[overallLevel].hex,
                     }}
                   >
-                    <Icon name="credit-card" size={17} />
+                    <Icon name="credit-card" size={16} />
                   </span>
                 </div>
-                <div className="mt-4">
-                  <p className="text-xl font-bold tracking-tight text-ink tabular-nums">
-                    {formatCurrency(summary.total_spent, currency)}
-                  </p>
-                  <div className="mt-2">
-                    <Badge tone={overallLevel}>
-                      {formatPercent(summary.percent_used, 0)} hạn mức
-                    </Badge>
+                <div className="mt-3 flex items-end justify-between gap-2">
+                  <div className="min-w-0">
+                    <MoneyAmount
+                      amount={summary.total_spent}
+                      currency={currency}
+                      tone="neutral"
+                      className="text-xl font-bold"
+                    />
+                    <div className="mt-2">
+                      <Badge tone={overallLevel}>
+                        {formatPercent(summary.percent_used, 0)} hạn mức
+                      </Badge>
+                    </div>
                   </div>
+                  <MiniExpenseSparkline
+                    values={weeklyExpenseValues}
+                    color={BUDGET_COLORS[overallLevel].hex}
+                  />
                 </div>
               </Card>
 
-              <Card padding="md" className="flex flex-col justify-between">
-                <div className="flex items-start justify-between gap-2">
-                  <p className="text-xs font-medium text-ink-muted">Tổng thu nhập</p>
-                  <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-safe/10 text-safe">
-                    <Icon name="arrow-down-left" size={17} />
-                  </span>
-                </div>
-                <div className="mt-4">
-                  <p className="text-xl font-bold tracking-tight text-safe tabular-nums">
-                    +{formatCurrency(summary.total_income ?? weekly?.total_income ?? 0, currency)}
-                  </p>
-                  <div className="mt-2">
-                    <Badge tone="safe">Trong kỳ hiện tại</Badge>
+              <Card padding="md" className="flex flex-col justify-between gap-3">
+                <div className="flex items-center justify-between gap-2">
+                  <div className="min-w-0">
+                    <p className="text-[11px] font-medium text-ink-muted">Tổng thu nhập</p>
+                    <MoneyAmount
+                      amount={summary.total_income ?? weekly?.total_income ?? 0}
+                      currency={currency}
+                      sign="+"
+                      tone="income"
+                      className="mt-0.5 text-lg font-bold"
+                    />
                   </div>
-                </div>
-              </Card>
-
-              <Card padding="md" className="flex flex-col justify-between">
-                <div className="flex items-start justify-between gap-2">
-                  <p className="text-xs font-medium text-ink-muted">Dư ròng dòng tiền</p>
-                  <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-brand-soft text-brand-text">
-                    <Icon name="activity" size={17} />
+                  <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-safe/10 text-safe">
+                    <Icon name="arrow-down-left" size={16} />
                   </span>
                 </div>
-                <div className="mt-4">
-                  <p
-                    className={`text-xl font-bold tracking-tight tabular-nums ${
-                      netCash < 0 ? 'text-exceeded' : 'text-ink'
-                    }`}
-                  >
-                    {netCash > 0 ? '+' : ''}
-                    {formatCurrency(netCash, currency)}
-                  </p>
-                  <div className="mt-2">
+
+                <div className="border-t border-hairline pt-2.5">
+                  <div className="flex items-center justify-between gap-2">
+                    <div className="min-w-0">
+                      <p className="text-[11px] font-medium text-ink-muted">Dư ròng dòng tiền</p>
+                      <MoneyAmount
+                        amount={netCash}
+                        currency={currency}
+                        sign="auto"
+                        tone={netCash < 0 ? 'danger' : 'neutral'}
+                        className="mt-0.5 text-lg font-bold"
+                      />
+                    </div>
                     <Badge tone={netCash < 0 ? 'exceeded' : 'brand'}>
                       {netCash < 0 ? 'Chi vượt thu' : 'Cân đối dương'}
                     </Badge>
                   </div>
                 </div>
               </Card>
+
+              {/* Story-style Theme Spotlight Tile */}
+              <ThemeStorySpotlight />
             </div>
           </div>
 
@@ -518,13 +592,25 @@ export const OverviewPage: React.FC = () => {
                 )}
               </p>
             </div>
-            <Link
-              to="/analytics"
-              className="inline-flex h-8 shrink-0 items-center justify-center gap-1 rounded-xl border border-hairline bg-surface px-3 text-xs font-semibold text-brand-text transition-colors hover:border-brand-border hover:bg-brand-soft"
-            >
-              Xem phân tích
-              <Icon name="chevron-right" size={14} />
-            </Link>
+            <div className="flex shrink-0 flex-wrap items-center gap-2">
+              {daysInfo.daysLeft <= 5 && summary.budget_period.status === 'open' && (
+                <Button
+                  variant="primary"
+                  size="sm"
+                  leftIcon="plus"
+                  onClick={() => setCreatePeriodOpen(true)}
+                >
+                  Tạo kỳ mới
+                </Button>
+              )}
+              <Link
+                to="/analytics"
+                className="inline-flex h-8 shrink-0 items-center justify-center gap-1 rounded-xl border border-hairline bg-surface px-3 text-xs font-semibold text-brand-text transition-colors hover:border-brand-border hover:bg-brand-soft"
+              >
+                Xem phân tích
+                <Icon name="chevron-right" size={14} />
+              </Link>
+            </div>
           </div>
 
           {/* Balanced 12-Col Layout */}
@@ -542,7 +628,7 @@ export const OverviewPage: React.FC = () => {
                   </div>
                   <Link
                     to="/transactions"
-                    className="inline-flex items-center gap-1 rounded-lg px-2.5 py-1 text-xs font-semibold text-brand-text transition-colors hover:bg-brand-soft"
+                    className="inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-lg px-2.5 py-1 text-xs font-semibold text-brand-text transition-colors hover:bg-brand-soft"
                   >
                     Tất cả
                     <Icon name="chevron-right" size={14} />
@@ -588,7 +674,7 @@ export const OverviewPage: React.FC = () => {
                   </div>
                   <Link
                     to="/budgets"
-                    className="inline-flex items-center gap-1 rounded-lg px-2.5 py-1 text-xs font-semibold text-brand-text transition-colors hover:bg-brand-soft"
+                    className="inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-lg px-2.5 py-1 text-xs font-semibold text-brand-text transition-colors hover:bg-brand-soft"
                   >
                     Quản lý
                     <Icon name="chevron-right" size={14} />
@@ -656,7 +742,13 @@ export const OverviewPage: React.FC = () => {
                               </span>
                             </div>
                           </div>
-                          <BudgetProgressBar percent={cat.percent_used} showBadge className="mt-3" />
+                          <BudgetProgressBar
+                            percent={cat.percent_used}
+                            pacePercent={elapsedPercent}
+                            paceLabel="Nhịp ngày hôm nay"
+                            showBadge
+                            className="mt-3"
+                          />
                         </button>
                       );
                     })}
@@ -675,7 +767,7 @@ export const OverviewPage: React.FC = () => {
                   </div>
                   <Link
                     to="/analytics"
-                    className="inline-flex items-center gap-1 rounded-lg px-2.5 py-1 text-xs font-semibold text-brand-text transition-colors hover:bg-brand-soft"
+                    className="inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-lg px-2.5 py-1 text-xs font-semibold text-brand-text transition-colors hover:bg-brand-soft"
                   >
                     Phân tích đầy đủ
                     <Icon name="chevron-right" size={14} />
@@ -739,7 +831,7 @@ export const OverviewPage: React.FC = () => {
                     </span>
                     <h3 className="text-sm font-semibold text-ink">Mục tiêu tiết kiệm</h3>
                   </div>
-                  <Link to="/goals" className="text-xs font-semibold text-brand-text hover:underline">
+                  <Link to="/goals" className="shrink-0 whitespace-nowrap text-xs font-semibold text-brand-text hover:underline">
                     Xem tất cả
                   </Link>
                 </div>
@@ -797,7 +889,7 @@ export const OverviewPage: React.FC = () => {
                     </span>
                     <h3 className="text-sm font-semibold text-ink">Cảnh báo gần đây</h3>
                   </div>
-                  <Link to="/notifications" className="text-xs font-semibold text-brand-text hover:underline">
+                  <Link to="/notifications" className="shrink-0 whitespace-nowrap text-xs font-semibold text-brand-text hover:underline">
                     Hộp thư
                   </Link>
                 </div>

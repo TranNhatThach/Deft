@@ -1,4 +1,4 @@
-import { Injectable, Logger, NotFoundException } from '@nestjs/common';
+import { Injectable, Logger, NotFoundException, Optional } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { PrismaService } from '../prisma/prisma.service';
 import { maskEmail, parseAdminEmails } from './admin.util';
@@ -6,9 +6,11 @@ import { BroadcastAnnouncementDto } from './dto/broadcast-announcement.dto';
 import { BulkUpdateFeedbackStatusDto } from './dto/bulk-update-feedback-status.dto';
 import { QueryAdminFeedbackDto } from './dto/query-admin-feedback.dto';
 import { QueryAdminUsersDto } from './dto/query-admin-users.dto';
+import { QueryAdminActivityLogsDto } from './dto/query-admin-activity-logs.dto';
 import { UpdateFeedbackStatusDto } from './dto/update-feedback-status.dto';
 import { TtlCache } from '../common/utils/ttl-cache';
 import { logAuditEvent } from '../common/utils/audit-logger.util';
+import { ActivityLogService, DEFAULT_ACTIVITY_RETENTION_DAYS } from '../activity/activity-log.service';
 
 function toDateKey(date: Date): string {
   return date.toISOString().slice(0, 10);
@@ -32,6 +34,7 @@ export class AdminService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly configService: ConfigService,
+    @Optional() private readonly activityLog?: ActivityLogService,
   ) {}
 
   invalidateOverviewCache(): void {
@@ -293,25 +296,48 @@ export class AdminService {
       this.prisma.user.count({ where }),
     ]);
 
+    const latestActivityByUser = new Map<string, Date>();
+    if (users.length > 0 && typeof (this.prisma as any).activityLog?.groupBy === 'function') {
+      const grouped = await (this.prisma as any).activityLog.groupBy({
+        by: ['user_id'],
+        where: { user_id: { in: users.map((u) => u.id) } },
+        _max: { created_at: true },
+      });
+      for (const row of grouped) {
+        if (row.user_id && row._max?.created_at) {
+          latestActivityByUser.set(row.user_id, new Date(row._max.created_at));
+        }
+      }
+    }
+
     return {
-      data: users.map((u) => ({
-        id: u.id,
-        display_name: u.display_name,
-        masked_email: maskEmail(u.email),
-        currency: u.currency,
-        notifications_enabled: u.notifications_enabled,
-        last_active_at: u.transactions[0]?.created_at
-          ? u.transactions[0].created_at.toISOString()
-          : null,
-        created_at: u.created_at.toISOString(),
-        counts: {
-          transactions: u._count.transactions,
-          budget_periods: u._count.budget_periods,
-          savings_goals: u._count.savings_goals,
-          recurring_transactions: u._count.recurring_transactions,
-          feedbacks: u._count.feedbacks,
-        },
-      })),
+      data: users.map((u) => {
+        const latestTx = u.transactions[0]?.created_at ?? null;
+        const latestEvent = latestActivityByUser.get(u.id) ?? null;
+        const lastActive =
+          latestTx && latestEvent
+            ? latestTx.getTime() >= latestEvent.getTime()
+              ? latestTx
+              : latestEvent
+            : (latestTx ?? latestEvent);
+
+        return {
+          id: u.id,
+          display_name: u.display_name,
+          masked_email: maskEmail(u.email),
+          currency: u.currency,
+          notifications_enabled: u.notifications_enabled,
+          last_active_at: lastActive ? lastActive.toISOString() : null,
+          created_at: u.created_at.toISOString(),
+          counts: {
+            transactions: u._count.transactions,
+            budget_periods: u._count.budget_periods,
+            savings_goals: u._count.savings_goals,
+            recurring_transactions: u._count.recurring_transactions,
+            feedbacks: u._count.feedbacks,
+          },
+        };
+      }),
       total,
       page,
       limit,
@@ -409,6 +435,16 @@ export class AdminService {
       from_status: existing.status,
       to_status: dto.status,
     });
+    void this.activityLog?.record({
+      userId: actorId,
+      category: 'admin',
+      action: 'admin.feedback_status_updated',
+      metadata: {
+        target_id: id,
+        from_status: existing.status,
+        to_status: dto.status,
+      },
+    });
 
     return {
       id: updated.id,
@@ -441,6 +477,15 @@ export class AdminService {
       target_count: result.count,
       target_ids: uniqueIds,
       to_status: dto.status,
+    });
+    void this.activityLog?.record({
+      userId: actorId,
+      category: 'admin',
+      action: 'admin.feedback_bulk_updated',
+      metadata: {
+        target_count: result.count,
+        to_status: dto.status,
+      },
     });
 
     return {
@@ -493,10 +538,120 @@ export class AdminService {
       sent_count: result.count,
       title,
     });
+    void this.activityLog?.record({
+      userId: actorId,
+      category: 'admin',
+      action: 'admin.broadcast_sent',
+      metadata: {
+        audience: dto.audience,
+        sent_count: result.count,
+      },
+    });
 
     return {
       sent_count: result.count,
       audience: dto.audience,
     };
+  }
+
+  async listActivityLogs(query: QueryAdminActivityLogsDto) {
+    const page = query.page || 1;
+    const limit = Math.min(query.limit || 20, 50);
+    const skip = (page - 1) * limit;
+    const days = Math.min(90, Math.max(1, query.days || 30));
+    const cutoff = new Date(Date.now() - days * 86_400_000);
+    const search = query.search?.trim();
+    const actionFilter = query.action?.trim();
+
+    const where: Record<string, unknown> = {
+      created_at: { gte: cutoff },
+      ...(query.category ? { category: query.category } : {}),
+      ...(actionFilter ? { action: { contains: actionFilter, mode: 'insensitive' as const } } : {}),
+      ...(search
+        ? {
+            OR: [
+              { action: { contains: search, mode: 'insensitive' as const } },
+              { user: { display_name: { contains: search, mode: 'insensitive' as const } } },
+            ],
+          }
+        : {}),
+    };
+
+    const [items, total] = await Promise.all([
+      this.prisma.activityLog.findMany({
+        where,
+        orderBy: { created_at: 'desc' },
+        skip,
+        take: limit,
+        include: {
+          user: {
+            select: {
+              display_name: true,
+              email: true,
+            },
+          },
+        },
+      }),
+      this.prisma.activityLog.count({ where }),
+    ]);
+
+    return {
+      data: items.map((item) => ({
+        id: item.id,
+        user_id: item.user_id,
+        category: item.category,
+        action: item.action,
+        platform: item.platform,
+        metadata:
+          item.metadata && typeof item.metadata === 'object' && !Array.isArray(item.metadata)
+            ? (item.metadata as Record<string, unknown>)
+            : null,
+        created_at: item.created_at.toISOString(),
+        actor: item.user
+          ? {
+              display_name: item.user.display_name,
+              masked_email: maskEmail(item.user.email),
+            }
+          : null,
+      })),
+      total,
+      page,
+      limit,
+      totalPages: Math.ceil(total / limit),
+    };
+  }
+
+  async pruneActivityLogs(actorId: string, retentionDays: number = DEFAULT_ACTIVITY_RETENTION_DAYS) {
+    const parsed = Number.isFinite(retentionDays) ? Math.floor(retentionDays) : DEFAULT_ACTIVITY_RETENTION_DAYS;
+    const clamped = Math.min(365, Math.max(7, parsed));
+    const cutoff = new Date(Date.now() - clamped * 86_400_000);
+
+    const result = this.activityLog
+      ? await this.activityLog.pruneOlderThan(clamped)
+      : {
+          deleted_count: (
+            await this.prisma.activityLog.deleteMany({
+              where: { created_at: { lt: cutoff } },
+            })
+          ).count,
+          retention_days: clamped,
+          cutoff_date: cutoff.toISOString(),
+        };
+
+    this.logAudit('activity.prune', actorId, {
+      retention_days: result.retention_days,
+      deleted_count: result.deleted_count,
+    });
+    void this.activityLog?.record({
+      userId: actorId,
+      category: 'admin',
+      action: 'admin.activity_pruned',
+      metadata: {
+        retention_days: result.retention_days,
+        deleted_count: result.deleted_count,
+      },
+    });
+
+    return result;
   }
 }
